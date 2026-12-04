@@ -5,6 +5,7 @@ so keywords below are written unaccented. Multi-word phrases are used on purpose
 to avoid false hits from short unaccented words (e.g. "dat" alone means both
 "land" and "achieve").
 """
+import functools
 import re
 import unicodedata
 
@@ -301,10 +302,12 @@ _STOP = set("va cua cho tai voi la cac nhung mot de da se dang tu ve trong khi s
             "the a an of in on to for and with at by from is are as".split())
 
 
-def title_tokens(title: str) -> set:
-    """Word set used to spot the same story in several papers."""
+@functools.lru_cache(maxsize=20000)
+def title_tokens(title: str) -> frozenset:
+    """Word set used to spot the same story in several papers (cached: the duplicate
+    check compares each new headline with every headline from the 8 days around it)."""
     words = re.findall(r"[a-z0-9]+(?:[.,/][0-9]+)*", normalize(title))
-    return {w for w in words if w not in _STOP and len(w) > 1}
+    return frozenset(w for w in words if w not in _STOP and len(w) > 1)
 
 
 def same_story(a: set, b: set) -> bool:
