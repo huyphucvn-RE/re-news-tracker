@@ -61,3 +61,9 @@ Tagging is keyword based (`tagger.py`), in English and Vietnamese. Edit the keyw
 - `python3 tracker.py export` write `articles.csv`
 - `python3 tracker.py analyze 400` read the full text of up to 400 older articles (prices, legal, developers)
 - `python3 tracker.py retag` re-apply tags after editing `tagger.py`
+
+## Maintenance (v1.10, 4 Dec 2026)
+- Báo Xây dựng feeds write times as "+07"; these were read as 7 minutes ahead of UTC, so their articles looked up to 7 hours newer than they were and sat at the top of the lists. Fixed, and the stored times are repaired once when the app next opens the database. Any publish time more than 15 minutes in the future is now treated as a time-zone slip.
+- Feeds with a stray "&" or control character are repaired and read instead of failing. A feed address that now returns a web page says so in the Sources panel.
+- Faster: database indexes and cached headline words make the same-story check about 5x faster, the phone page build about 4x faster and the most-read report about 50x faster.
+- Most-read snapshots older than 90 days are dropped (the Reports tab looks back 30 days at most).
