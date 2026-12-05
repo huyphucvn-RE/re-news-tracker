@@ -243,7 +243,7 @@
     box.innerHTML = `<div class="mbox daily"><div class="row" style="justify-content:space-between"><h3 style="margin:0">Daily report · ${new Date().toLocaleDateString([], { weekday: "long", day: "numeric", month: "long" })}</h3><button id="dClose" aria-label="Close">✕</button></div>
       <div class="meta">${g.count || 0} new real estate articles in the last 24 hours (promotional articles and repeats left out).</div>
       ${al.length ? `<h4>🔔 Your keyword alerts</h4><ul>${al.map(([t, r]) => `<li><b>${esc(t)}</b>: ${r.length} new · <a href="${esc(r[0].url)}" target="_blank" rel="noopener">${esc(r[0].title)}</a></li>`).join("")}</ul>` : ""}
-      ${sec("North", regions.North)}${sec("Central", regions.Central)}${sec("South", regions.South)}${sec("Nationwide", g.national)}
+      ${sec("🏛 Official", g.official, null, 5)}      ${sec("North", regions.North)}${sec("Central", regions.Central)}${sec("South", regions.South)}${sec("Nationwide", g.national)}
       ${sec("New on the trackers", trk.filter((f) => f.stage !== "Mentioned" && (f.kind !== "infra" || f.stage)), trkLine, 6)}
       ${sec("Legal documents", g.legal, (x) => `<li><b>${esc(x.doc_type)} ${esc(x.doc_no)}</b> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a></li>`)}
       ${sec("Prices reported", g.prices, (p) => `<li><b>${num(p.value)}${p.value_high ? "–" + num(p.value_high) : ""} ${esc(p.label)}</b> ${esc(p.kind)}${p.province ? ", " + esc(p.province) : ""}: <a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a></li>`)}

@@ -5,6 +5,7 @@ so keywords below are written unaccented. Multi-word phrases are used on purpose
 to avoid false hits from short unaccented words (e.g. "dat" alone means both
 "land" and "achieve").
 """
+import functools
 import re
 import unicodedata
 
@@ -236,7 +237,11 @@ def _clean(n: str) -> str:
     return n
 
 
-def tag(title: str, summary: str, url: str = "", re_section: bool = False) -> dict:
+OFFICIAL_BOOST = 4  # government sources rank above press on the same topic (Daniel, 2026-12-05)
+
+
+def tag(title: str, summary: str, url: str = "", re_section: bool = False, official: bool = False,
+        home_provinces=()) -> dict:
     norm = _clean(normalize(f"{title} {summary}"))
     norm_title = _clean(normalize(title))
     segments = _match(norm, SEGMENTS)
@@ -259,6 +264,8 @@ def tag(title: str, summary: str, url: str = "", re_section: bool = False) -> di
         signals.append("legal_doc")
         score += 2
     provinces = _match_word(norm, PROVINCES)
+    if not provinces and home_provinces:
+        provinces = list(home_provinces)  # a provincial government site: its documents are about that province
     if provinces:
         score += 2
     promo = promo_check(title, summary, url)
@@ -280,6 +287,9 @@ def tag(title: str, summary: str, url: str = "", re_section: bool = False) -> di
         score = max(0, score - 2)
     elif relevance == "off":
         score = 0
+    if official and relevance != "off":
+        score += OFFICIAL_BOOST
+        promo = False  # government documents are never sales copy
     if promo:
         score = max(0, score - 4)  # sales copy sinks below real news
     types = [t for t, words in NEWS_TYPES.items()
@@ -301,10 +311,12 @@ _STOP = set("va cua cho tai voi la cac nhung mot de da se dang tu ve trong khi s
             "the a an of in on to for and with at by from is are as".split())
 
 
-def title_tokens(title: str) -> set:
-    """Word set used to spot the same story in several papers."""
+@functools.lru_cache(maxsize=20000)
+def title_tokens(title: str) -> frozenset:
+    """Word set used to spot the same story in several papers (cached: the duplicate
+    check compares each new headline with every headline from the 8 days around it)."""
     words = re.findall(r"[a-z0-9]+(?:[.,/][0-9]+)*", normalize(title))
-    return {w for w in words if w not in _STOP and len(w) > 1}
+    return frozenset(w for w in words if w not in _STOP and len(w) > 1)
 
 
 def same_story(a: set, b: set) -> bool:
