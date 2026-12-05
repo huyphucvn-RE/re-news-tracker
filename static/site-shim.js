@@ -38,9 +38,9 @@
     }
     const q = norm(p.get("q")).trim().split(" ").filter(Boolean);
     if (q.length) rows = rows.filter((a) => { const t = norm(a.title + " " + a.summary + " " + a.source); return q.every((w) => t.includes(w)); });
-    rows.sort(p.get("sort") === "priority"
-      ? (x, y) => y.score - x.score || (y.published > x.published ? 1 : -1)
-      : (x, y) => (y.published > x.published ? 1 : -1));
+    const sort = p.get("sort");
+    rows.sort(sort === "date" ? (x, y) => (y.published > x.published ? 1 : -1)
+      : (x, y) => (sort === "priority" ? 0 : (y.official || 0) - (x.official || 0)) || y.score - x.score || (y.published > x.published ? 1 : -1));
     const also = {};
     DATA.articles.forEach((a) => { if (a.dup_of) (also[a.dup_of] = also[a.dup_of] || []).push({ source: a.source, url: a.url }); });
     const out = rows.slice(0, Math.min(+(p.get("limit") || 500), 5000)).map((a) => Object.assign(a, { also: also[a.id] || [] }));

@@ -237,7 +237,11 @@ def _clean(n: str) -> str:
     return n
 
 
-def tag(title: str, summary: str, url: str = "", re_section: bool = False) -> dict:
+OFFICIAL_BOOST = 4  # government sources rank above press on the same topic (Daniel, 2026-12-05)
+
+
+def tag(title: str, summary: str, url: str = "", re_section: bool = False, official: bool = False,
+        home_provinces=()) -> dict:
     norm = _clean(normalize(f"{title} {summary}"))
     norm_title = _clean(normalize(title))
     segments = _match(norm, SEGMENTS)
@@ -260,6 +264,8 @@ def tag(title: str, summary: str, url: str = "", re_section: bool = False) -> di
         signals.append("legal_doc")
         score += 2
     provinces = _match_word(norm, PROVINCES)
+    if not provinces and home_provinces:
+        provinces = list(home_provinces)  # a provincial government site: its documents are about that province
     if provinces:
         score += 2
     promo = promo_check(title, summary, url)
@@ -281,6 +287,9 @@ def tag(title: str, summary: str, url: str = "", re_section: bool = False) -> di
         score = max(0, score - 2)
     elif relevance == "off":
         score = 0
+    if official and relevance != "off":
+        score += OFFICIAL_BOOST
+        promo = False  # government documents are never sales copy
     if promo:
         score = max(0, score - 4)  # sales copy sinks below real news
     types = [t for t, words in NEWS_TYPES.items()

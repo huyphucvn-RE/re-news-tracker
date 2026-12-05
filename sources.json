@@ -1,5 +1,5 @@
 {
-  "_note": "Vietnam sources, chosen 2026-11-22 from Daniel's list plus similar papers on planning, infrastructure, developers and projects. type rss = official RSS feed. type html = the app reads the section page and picks article links matching 'pattern' (no RSS available or the RSS is empty). 'checked' says whether the URL was opened and confirmed working when the list was made. official=true marks government sources: their items get the Official badge and are never flagged as promotional. re_section=true marks a paper's property/planning section: items there count as Related even without a property keyword, unless clearly off-topic. most_read = the papers' own most-read lists, checked every hour; an article's read score is how many hours it stayed on those lists. Sources added 2026-11-25 from Daniel's shortlist picks; checked=false ones could not be opened from the cloud and need a first run on his computer.",
+  "_note": "Vietnam sources, chosen 2026-11-22 from Daniel's list plus similar papers on planning, infrastructure, developers and projects. type rss = official RSS feed. type html = the app reads the section page and picks article links matching 'pattern' (no RSS available or the RSS is empty). 'checked' says whether the URL was opened and confirmed working when the list was made. official=true marks government sources: their items get the Official badge and are never flagged as promotional. re_section=true marks a paper's property/planning section: items there count as Related even without a property keyword, unless clearly off-topic. most_read = the papers' own most-read lists, checked every hour; an article's read score is how many hours it stayed on those lists. Sources added 2026-11-25 from Daniel's shortlist picks; checked=false ones could not be opened from the cloud and need a first run on his computer. 2026-12-05: Daniel asked to prioritise .gov sources. province=<name> on a provincial government source tags its items with that province when the text names none. tls_relaxed=true: moc.gov.vn does not send its full certificate chain, so its public pages are read without certificate checks. keep_query=true keeps ?docid= in links (vanban.chinhphu.vn); title_from_summary=true uses the page summary as headline when the list shows only a document number.",
   "sources": [
     {
       "name": "VnExpress - Bất động sản",
@@ -240,10 +240,12 @@
     },
     {
       "name": "Công báo TP.HCM",
-      "type": "rss",
-      "url": "https://congbao.hochiminhcity.gov.vn/cong-bao/rss/rssview",
+      "type": "html",
+      "url": "https://congbao.hochiminhcity.gov.vn/cong-bao/van-ban/van-ban-phap-luat-thanh-pho",
+      "pattern": "https://congbao\\.hochiminhcity\\.gov\\.vn/(tin-tuc-tong-hop/[^/]+|cong-bao/van-ban/[^/]+/so/.+)",
       "official": true,
-      "checked": false,
+      "province": "HCMC",
+      "checked": true,
       "enabled": true
     },
     {
@@ -253,7 +255,8 @@
       "pattern": "https://congbao\\.haiphong\\.gov\\.vn/van-ban-[a-z-]+/.+\\.html",
       "official": true,
       "checked": true,
-      "enabled": true
+      "enabled": true,
+      "province": "Hai Phong"
     },
     {
       "name": "Công báo Quảng Ngãi",
@@ -262,7 +265,8 @@
       "pattern": "https://congbao\\.quangngai\\.gov\\.vn/cong-bao/[a-z0-9-]+\\.html",
       "official": true,
       "checked": true,
-      "enabled": true
+      "enabled": true,
+      "province": "Quang Ngai"
     },
     {
       "name": "Thanh tra Chính phủ - Tin tổng hợp",
@@ -278,6 +282,157 @@
       "url": "https://thanhtra.gov.vn/web/guest/rss?p_p_id=com_teca_eportal_rsspublish_RssPublishPortlet_INSTANCE_dfws&p_p_lifecycle=2&p_p_state=normal&p_p_mode=view&p_p_resource_id=rssPublishingResourceURL&p_p_cacheability=cacheLevelPage",
       "official": true,
       "checked": false,
+      "enabled": true
+    },
+    {
+      "name": "Sở Quy hoạch - Kiến trúc TP.HCM - Chỉ đạo, điều hành",
+      "type": "html",
+      "url": "https://qhkt.hochiminhcity.gov.vn/thong-tin-chi-dao-dieu-hanh.html",
+      "pattern": "https://qhkt\\.hochiminhcity\\.gov\\.vn/(thong-tin-chi-dao-dieu-hanh|tin-dieu-chinh-quy-hoach-chung-tp|dinh-huong-quy-hoach-phat-trien)/.+",
+      "official": true,
+      "province": "HCMC",
+      "checked": true,
+      "enabled": true
+    },
+    {
+      "name": "Sở Quy hoạch - Kiến trúc TP.HCM - Điều chỉnh QHC",
+      "type": "html",
+      "url": "https://qhkt.hochiminhcity.gov.vn/tin-dieu-chinh-quy-hoach-chung-tp.html",
+      "pattern": "https://qhkt\\.hochiminhcity\\.gov\\.vn/(thong-tin-chi-dao-dieu-hanh|tin-dieu-chinh-quy-hoach-chung-tp|dinh-huong-quy-hoach-phat-trien)/.+",
+      "official": true,
+      "province": "HCMC",
+      "checked": true,
+      "enabled": true
+    },
+    {
+      "name": "Bộ Xây dựng - Chỉ đạo, điều hành",
+      "type": "rss",
+      "url": "https://moc.gov.vn/rss/1176/tin-chi-dao--dieu-hanh.rss",
+      "official": true,
+      "tls_relaxed": true,
+      "checked": true,
+      "enabled": true
+    },
+    {
+      "name": "Bộ Xây dựng - Văn bản mới",
+      "type": "rss",
+      "url": "https://moc.gov.vn/rss/1196/gioi-thieu-van-ban-moi.rss",
+      "official": true,
+      "tls_relaxed": true,
+      "checked": true,
+      "enabled": true
+    },
+    {
+      "name": "Bộ Xây dựng - Chiến lược, quy hoạch",
+      "type": "rss",
+      "url": "https://moc.gov.vn/rss/1303/chien-luoc--quy-hoach--ke-hoach.rss",
+      "official": true,
+      "tls_relaxed": true,
+      "checked": true,
+      "enabled": true
+    },
+    {
+      "name": "Bộ Xây dựng - Tin tổng hợp",
+      "type": "rss",
+      "url": "https://moc.gov.vn/rss/1184/tin-tong-hop.rss",
+      "official": true,
+      "tls_relaxed": true,
+      "checked": true,
+      "enabled": true
+    },
+    {
+      "name": "Bộ Xây dựng - Quy hoạch, Kiến trúc",
+      "type": "html",
+      "url": "https://moc.gov.vn/vn/chuyen-muc/1259/quy-hoach---kien-truc.aspx",
+      "pattern": "https?://moc\\.gov\\.vn/vn/tin-tuc/1259/\\d+/[^/]+\\.aspx",
+      "official": true,
+      "tls_relaxed": true,
+      "checked": true,
+      "enabled": true
+    },
+    {
+      "name": "Bộ Nông nghiệp và Môi trường - Tin tức",
+      "type": "html",
+      "url": "https://mae.gov.vn/",
+      "pattern": "https://mae\\.gov\\.vn/[a-z0-9-]+-\\d+\\.htm",
+      "official": true,
+      "checked": true,
+      "enabled": true
+    },
+    {
+      "name": "Chính phủ - Hệ thống văn bản",
+      "type": "html",
+      "url": "https://vanban.chinhphu.vn/",
+      "pattern": "https://vanban\\.chinhphu\\.vn/\\?pageid=27160&docid=\\d+",
+      "keep_query": true,
+      "official": true,
+      "checked": true,
+      "enabled": true,
+      "title_from_summary": true
+    },
+    {
+      "name": "Đà Nẵng - Cổng thông tin",
+      "type": "html",
+      "url": "https://danang.gov.vn/vi/trang-chu",
+      "pattern": "https://danang\\.gov\\.vn/vi/web/dng/-/[^/]+",
+      "official": true,
+      "province": "Da Nang",
+      "checked": true,
+      "enabled": true
+    },
+    {
+      "name": "Quảng Ngãi - Tin chỉ đạo, điều hành",
+      "type": "html",
+      "url": "https://quangngai.gov.vn/tin-tuc/tin-chi-dao-dieu-hanh",
+      "pattern": "https://quangngai\\.gov\\.vn/tin-tuc/.+\\.html",
+      "official": true,
+      "province": "Quang Ngai",
+      "checked": true,
+      "enabled": true
+    },
+    {
+      "name": "Đồng Nai - Chỉ đạo, điều hành",
+      "type": "rss",
+      "url": "https://dongnai.gov.vn/vi/news/rss/Tin-chi-dao-dieu-hanh/",
+      "official": true,
+      "province": "Dong Nai",
+      "checked": true,
+      "enabled": true
+    },
+    {
+      "name": "Đồng Nai - Giá đất, đấu giá, đấu thầu",
+      "type": "rss",
+      "url": "https://dongnai.gov.vn/vi/news/rss/Dau-tu-Dau-gia-dau-thau-mua-sam-cong/",
+      "official": true,
+      "province": "Dong Nai",
+      "checked": true,
+      "enabled": true
+    },
+    {
+      "name": "Đồng Nai - Kinh tế, xã hội",
+      "type": "rss",
+      "url": "https://dongnai.gov.vn/vi/news/rss/kinh-te-xa-hoi/",
+      "official": true,
+      "province": "Dong Nai",
+      "checked": true,
+      "enabled": true
+    },
+    {
+      "name": "Đồng Nai - Đầu tư, tiến độ dự án",
+      "type": "rss",
+      "url": "https://dongnai.gov.vn/vi/news/rss/chuong-trinh-ke-hoach-phat-trien-ktxh/",
+      "official": true,
+      "province": "Dong Nai",
+      "checked": true,
+      "enabled": true
+    },
+    {
+      "name": "Công báo Đồng Nai",
+      "type": "rss",
+      "url": "https://congbao.dongnai.gov.vn/vi/vanban/rss/",
+      "official": true,
+      "province": "Dong Nai",
+      "checked": true,
       "enabled": true
     },
     {
@@ -381,12 +536,11 @@
       "enabled": true
     },
     {
-      "name": "Báo Chính phủ - Chỉ đạo, quyết định",
-      "type": "html",
-      "url": "https://baochinhphu.vn/chi-dao-quyet-dinh-cua-chinh-phu-thu-tuong-chinh-phu.htm",
-      "pattern": "https://baochinhphu\\.vn/[a-z0-9-]+-\\d{15,}\\.htm",
+      "name": "Báo Chính phủ - Chính sách mới",
+      "type": "rss",
+      "url": "https://baochinhphu.vn/chinh-sach-moi.rss",
       "official": true,
-      "checked": false,
+      "checked": true,
       "enabled": true
     },
     {

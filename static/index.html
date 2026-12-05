@@ -39,6 +39,7 @@ main{max-width:1000px;margin:0 auto;padding:12px 16px 60px}
 .promo{background:#fff3cd;color:#7a5b00;border-radius:4px;padding:1px 7px;font-weight:600}
 @media (prefers-color-scheme:dark){.promo{background:#4a3b00;color:#ffe08a}}
 .art.isPromo{opacity:.75}
+.art.isOfficial{border-left:4px solid #3949ab;background:rgba(57,73,171,.05)}
 .prio{font-weight:700;font-size:11.5px;border:1px solid var(--line);border-radius:4px;padding:0 6px}
 details{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:8px 12px;margin-bottom:12px}
 summary{cursor:pointer;font-weight:600}
@@ -104,7 +105,7 @@ table{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:8px}td,th{
     <select id="dups"><option value="">Same story once</option><option value="show">Show every copy</option></select>
     <select id="kind"><option value="">News + official</option><option value="news">News only</option><option value="official">Official sources only</option></select>
     <select id="source"><option value="">All sources</option></select>
-    <select id="sort"><option value="priority">Priority first</option><option value="date">Newest first</option></select>
+    <select id="sort"><option value="official">🏛 Official first</option><option value="priority">Priority first</option><option value="date">Newest first</option></select>
     <label class="chip" id="starredChip">★ Starred</label>
     <button class="primary" id="fetchBtn">Fetch now</button>
     <a href="/api/export.csv"><button>Export CSV</button></a>
@@ -193,7 +194,7 @@ async function load(){
     const off=a.official?'<span class="off" title="Government source">🏛 Official</span>':"";
     const promo=a.promo?'<span class="promo" title="Looks like sponsored or sales copy">Promotional?</span>':"";
     const dt=a.published?new Date(a.published).toLocaleString([], {dateStyle:"medium",timeStyle:"short"}):"";
-    return `<div class="art ${a.promo?"isPromo":""}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start">
+    return `<div class="art ${a.promo?"isPromo":""} ${a.official?"isOfficial":""}"><div class="row" style="flex-wrap:nowrap;align-items:flex-start">
       <div style="display:flex;flex-direction:column"><button class="star ${a.starred?"on":""}" data-id="${a.id}" data-s="${a.starred}" title="Star">★</button><button class="notebtn ${a.note||a.tags?"on":""}" data-n="${a.id}" title="Note and deal tags">📝</button></div>
       <div style="flex:1"><a class="t" href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.title)}</a>
       ${a.summary&&a.summary!==a.title?`<div class="s">${esc(a.summary)}</div>`:""}
