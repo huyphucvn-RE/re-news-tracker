@@ -47,7 +47,7 @@ PHONE_URL = ""
 
 # ---------------------------------------------------------------- storage
 def db():
-    con = sqlite3.connect(DB_PATH)
+    con = sqlite3.connect(DB_PATH, timeout=60)  # page readers check known links from worker threads
     con.row_factory = sqlite3.Row
     con.executescript(
         """
@@ -643,6 +643,7 @@ def fetch_all():
     with _lock:
         cfg = load_sources()
         sources = [s for s in cfg["sources"] if s.get("enabled", True)]
+        db().close()  # run any one-time database upgrade here, before the worker threads open the database
         with ThreadPoolExecutor(max_workers=8) as pool:
             results = list(pool.map(_download, sources))
         con = db()
