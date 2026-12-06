@@ -288,7 +288,15 @@ def _get(url):
         import ssl  # read-only public pages on a government site that doesn't send its full certificate chain
         ctx = ssl._create_unverified_context()
     with urllib.request.urlopen(req, timeout=15, context=ctx) as r:
-        return r.read()
+        raw = r.read()
+    # Some sites (Tiền Phong, Znews, Báo Chính phủ, VietnamPlus) send gzip even though we never ask for it
+    if raw[:2] == b"\x1f\x8b":
+        import gzip
+        try:
+            raw = gzip.decompress(raw)
+        except (OSError, EOFError):
+            pass
+    return raw
 
 
 _A_RE = re.compile(r"<a\b([^>]*)>(.*?)</a>", re.S | re.I)

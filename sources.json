@@ -561,18 +561,17 @@
       "enabled": true
     },
     {
-      "name": "Pháp luật TP.HCM - Địa ốc",
+      "name": "Tuổi Trẻ - Pháp luật TP.HCM (ex-PLO)",
       "type": "html",
-      "url": "https://plo.vn/dia-oc/",
-      "pattern": "https://plo\\.vn/[a-z0-9-]+-post\\d+\\.html",
-      "re_section": true,
+      "url": "https://tuoitre.vn/tto-plo.htm",
+      "pattern": "https://tuoitre\\.vn/[a-z0-9-]+-\\d{15,}\\.htm",
       "checked": false,
       "enabled": true
     },
     {
       "name": "VietnamPlus - Kinh tế",
       "type": "html",
-      "url": "https://www.vietnamplus.vn/kinh-te/",
+      "url": "https://www.vietnamplus.vn/kinhte/",
       "pattern": "https://www\\.vietnamplus\\.vn/[a-z0-9-]+-post\\d+\\.vnp",
       "checked": false,
       "enabled": true
