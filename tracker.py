@@ -137,6 +137,10 @@ def db():
         _dedupe_all(con)
     if not con.execute("SELECT 1 FROM meta WHERE k='fix_short_tz'").fetchone():
         _fix_short_tz(con)
+    if not con.execute("SELECT 1 FROM meta WHERE k='official_boost'").fetchone():  # v1.11: official sources rank first
+        _retag(con)
+        con.execute("INSERT OR REPLACE INTO meta (k,v) VALUES ('official_boost','1')")
+        con.commit()
     return con
 
 
@@ -158,7 +162,11 @@ def _fix_short_tz(con):
 
 def load_sources():
     with open(SOURCES_PATH, encoding="utf-8") as f:
-        return json.load(f)
+        data = json.load(f)
+    for src in data.get("sources", []):
+        if src.get("tls_relaxed"):
+            _RELAXED_TLS.add(urllib.parse.urlparse(src["url"]).hostname)
+    return data
 
 
 def save_sources(data):
@@ -268,9 +276,18 @@ def parse_feed(raw: bytes):
     return [i for i in items if i["url"] and i["title"]]
 
 
+_RELAXED_TLS = set()  # hosts whose certificate chain is incomplete (sources.json "tls_relaxed": true)
+
+
 def _get(url):
+    # Công báo TP.HCM links carry raw Vietnamese letters ("quyet-đinh"); percent-encode them
+    url = urllib.parse.quote(url, safe=":/?&=%#+,;@!$'()*[]~")
     req = urllib.request.Request(url, headers={"User-Agent": UA, "Accept-Language": "vi,en;q=0.8"})
-    with urllib.request.urlopen(req, timeout=15) as r:
+    ctx = None
+    if urllib.parse.urlparse(url).hostname in _RELAXED_TLS:
+        import ssl  # read-only public pages on a government site that doesn't send its full certificate chain
+        ctx = ssl._create_unverified_context()
+    with urllib.request.urlopen(req, timeout=15, context=ctx) as r:
         return r.read()
 
 
@@ -279,8 +296,9 @@ _HREF_RE = re.compile(r"""href\s*=\s*["']([^"']+)["']""", re.I)
 _TITLE_ATTR_RE = re.compile(r"""title\s*=\s*["']([^"']+)["']""", re.I)
 
 
-def scrape_listing(page_url, raw: bytes, pattern: str):
-    """Find article links on a section page. Returns [{title, url}] in page order."""
+def scrape_listing(page_url, raw: bytes, pattern: str, keep_query: bool = False):
+    """Find article links on a section page. Returns [{title, url}] in page order.
+    keep_query: the site tells documents apart by ?id=... (vanban.chinhphu.vn), so keep the query string."""
     text = raw.decode("utf-8", "replace")
     rx = re.compile(pattern)
     seen, out = {}, []
@@ -288,7 +306,9 @@ def scrape_listing(page_url, raw: bytes, pattern: str):
         m = _HREF_RE.search(attrs)
         if not m:
             continue
-        url = urllib.parse.urljoin(page_url, html.unescape(m.group(1))).split("#")[0].split("?")[0]
+        url = urllib.parse.urljoin(page_url, html.unescape(m.group(1))).split("#")[0]
+        if not keep_query:
+            url = url.split("?")[0]
         if not rx.fullmatch(url):
             continue
         title = _strip_html(inner)
@@ -328,12 +348,13 @@ def article_meta(raw: bytes):
     return desc[:600], pub
 
 
+_DATE_PREFIX_RE = re.compile(r"^(\d{1,2}) (\d{1,2}) - (20\d\d)\s+")
 MAX_ARTICLE_PAGES_PER_RUN = 25  # scraped sources: how many new article pages to open for summary/date
 
 
 def _items_for(src):
     if src.get("type") == "html":
-        listing = scrape_listing(src["url"], _get(src["url"]), src["pattern"])
+        listing = scrape_listing(src["url"], _get(src["url"]), src["pattern"], bool(src.get("keep_query")))
         con = db()
         known = {r[0] for r in con.execute(
             "SELECT url FROM articles WHERE url IN (%s)" % ",".join("?" * len(listing)), [i["url"] for i in listing])} if listing else set()
@@ -350,7 +371,18 @@ def _items_for(src):
                     time.sleep(0.3)  # be polite to the site
                 except Exception:
                     pass
-            items.append({"title": it["title"], "url": it["url"], "summary": summary, "published": pub})
+            title = it["title"]
+            m = _DATE_PREFIX_RE.match(title)  # Sở QH-KT TP.HCM lists "14 4 - 2026 <headline>"
+            if m:
+                title = title[m.end():]
+                if not pub:
+                    try:
+                        pub = datetime(int(m.group(3)), int(m.group(2)), int(m.group(1)), 1, tzinfo=timezone.utc).isoformat()
+                    except ValueError:
+                        pass
+            if src.get("title_from_summary") and len(summary) > len(title):
+                title = summary[:300]  # vanban.chinhphu.vn lists only "2367/QĐ-TTg 03/12/2026"; the summary names the subject
+            items.append({"title": title, "url": it["url"], "summary": summary, "published": pub})
         return items
     return parse_feed(_get(src["url"]))
 
@@ -381,7 +413,7 @@ def detect_source(url):
         items = parse_feed(raw)
         if items:
             return {"type": "rss", "url": url, "found": len(items), "sample": [i["title"] for i in items[:5]]}
-    except ET.ParseError:
+    except (ET.ParseError, ValueError):  # ValueError: _xml_root says it is a web page; read it as one
         pass
     text = raw.decode("utf-8", "replace")
     for tag in _RSS_LINK_RE.findall(text):
@@ -511,7 +543,7 @@ def _download(src):
         items = _items_for(src)
         if not items and src.get("type") == "html":
             # nothing new is fine, but zero links at all means the page layout changed
-            if not scrape_listing(src["url"], _get(src["url"]), src["pattern"]):
+            if not scrape_listing(src["url"], _get(src["url"]), src["pattern"], bool(src.get("keep_query"))):
                 raise ValueError("no article links found; the page layout may have changed")
         return items, None
     except Exception as e:  # keep going if one source fails
@@ -620,7 +652,8 @@ def fetch_all():
             new = 0
             for a in items:
                 a["published"] = _not_future(a["published"], now)
-                t = tagger.tag(a["title"], a["summary"], a["url"], src.get("re_section", False))
+                t = tagger.tag(a["title"], a["summary"], a["url"], src.get("re_section", False),
+                               bool(src.get("official")), _home_provinces(src))
                 cur = con.execute(
                     "INSERT OR IGNORE INTO articles (url,title,summary,source,lang,published,fetched,segments,signals,score,provinces,promo,official)"
                     " VALUES (?,?,?,?,?,?,?,?,?,?,?,?,?)",
@@ -655,15 +688,23 @@ def fetch_all():
         return report
 
 
+def _home_provinces(src):
+    """Provinces a provincial government source covers ("province": "HCMC" or a list) in sources.json."""
+    p = src.get("province") or []
+    return [p] if isinstance(p, str) else list(p)
+
+
 def _retag(con):
     cols = {r[1] for r in con.execute("PRAGMA table_info(articles)")}
     try:
-        re_names = {x["name"] for x in load_sources()["sources"] if x.get("re_section")}
+        srcs = {x["name"]: x for x in load_sources()["sources"]}
     except Exception:
-        re_names = set()
+        srcs = {}
     for row in con.execute("SELECT * FROM articles").fetchall():
-        t = tagger.tag(row["title"], row["summary"], row["url"], row["source"] in re_names)
         official = "official" in cols and row["official"]
+        src = srcs.get(row["source"], {})
+        t = tagger.tag(row["title"], row["summary"], row["url"], bool(src.get("re_section")), bool(official),
+                       _home_provinces(src))
         con.execute("UPDATE articles SET segments=?, signals=?, score=?, provinces=?, promo=? WHERE id=?",
                     (",".join(t["segments"]), ",".join(t["signals"]), t["score"],
                      ",".join(t["provinces"]), 0 if official else int(t["promo"]), row["id"]))
@@ -769,7 +810,8 @@ def query_articles(params):
         where.append("published >= ?")
         days = int(params["days"])
         args.append(datetime.fromtimestamp(time.time() - days * 86400, timezone.utc).isoformat())
-    order = "score DESC, published DESC" if params.get("sort") == "priority" else "published DESC"
+    order = {"priority": "score DESC, published DESC", "date": "published DESC"}.get(
+        params.get("sort"), "official DESC, score DESC, published DESC")  # default: official sources first
     sql = "SELECT * FROM articles" + (" WHERE " + " AND ".join(where) if where else "") + f" ORDER BY {order}"
     con = db()
     rows = [dict(r) for r in con.execute(sql, args).fetchall()]
@@ -848,6 +890,7 @@ def digest(hours=24):
         regions[reg] = [a for a in arts if not a["official"]
                         and any(n in (a["provinces"] or "").split(",") for n in names)][:8]
     national = [a for a in arts if not a["provinces"] and not a["official"]][:8]
+    official = [a for a in arts if a["official"]][:12]  # already ranked by score: RE-relevant government items
     legal = [dict(r) for r in con.execute(
         "SELECT l.doc_type,l.doc_no,l.topics,l.effective,l.change,a.title,a.url,a.source FROM legal l JOIN articles a ON a.id=l.article_id "
         "WHERE a.published>=? ORDER BY a.published DESC LIMIT 12", (since,))]
@@ -868,7 +911,7 @@ def digest(hours=24):
         k = (f["kind"], f.get("key") or f["snippet"][:40], f.get("stage"))
         if k not in trk:
             trk[k] = f
-    return {"hours": hours, "since": since, "regions": regions, "national": national,
+    return {"hours": hours, "since": since, "official": official, "regions": regions, "national": national,
             "legal": legal, "prices": prices, "developers": dev, "trackers": list(trk.values())[:40],
             "count": len(arts)}
 
@@ -882,6 +925,8 @@ def digest_html(g, title):
         body = "".join(f(a) for a in items) if items else '<li style="color:#777">Nothing new.</li>'
         return f'<h3 style="margin:18px 0 6px;font-size:15px">{h}</h3><ol style="padding-left:20px;margin:0">{body}</ol>'
     parts = [f'<div style="font-family:Arial,sans-serif;font-size:14px;max-width:720px"><h2 style="font-size:18px">{e(title)}</h2>']
+    parts.append(block("🏛 Official: government sites and gazettes", g.get("official", []),
+                       lambda a: li(a, f' · {e(a["provinces"])}' if a.get("provinces") else "")))
     parts.append(block("North: Hanoi, Hai Phong, Quang Ninh, Bac Ninh", g["regions"]["North"]))
     parts.append(block("Central: Da Nang, Quang Nam, Quang Ngai", g["regions"]["Central"]))
     parts.append(block("South: HCMC, Dong Nai, Binh Duong, Long An, Ba Ria Vung Tau", g["regions"]["South"]))

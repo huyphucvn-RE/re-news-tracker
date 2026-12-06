@@ -113,6 +113,7 @@
     el.innerHTML = `<div class="row"><span class="chip ${hours === 24 ? "on" : ""}" id="dg24">Daily (24 h)</span><span class="chip ${hours === 168 ? "on" : ""}" id="dg168">Weekly (7 days)</span>
       <button id="dgCopy">Copy as text</button></div>
       <p class="meta">Top stories ranked by priority score in your priority provinces. Promotional articles and repeat copies are left out.</p>
+      ${block("🏛 Official: government sites and gazettes", g.official, (a) => `<li><a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.title)}</a> <span class="meta">${esc(a.source)}${a.provinces ? " · " + esc(a.provinces) : ""}</span></li>`)}
       ${block("North: Hanoi, Hai Phong, Quang Ninh, Bac Ninh", g.regions.North)}
       ${block("Central: Da Nang, Quang Nam, Quang Ngai", g.regions.Central)}
       ${block("South: HCMC, Dong Nai, Binh Duong, Long An, Ba Ria Vung Tau", g.regions.South)}

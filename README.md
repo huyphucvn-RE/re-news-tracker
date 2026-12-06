@@ -1,4 +1,4 @@
-# Real Estate News Tracker (v1.9)
+# Real Estate News Tracker (v1.11)
 
 Captures articles from real estate and business news RSS feeds, stores them in a local database (`articles.db`), tags each one, and shows a searchable list in your browser.
 
@@ -42,15 +42,16 @@ Needs Python 3.9 or later (python.org), nothing else to install. Unzip the folde
 - **Signal tags**: Deals / M&A, Pricing & rents, Supply & new projects, Developers, Financing & bonds.
 - **Province tags (📍)** for the 12 priority provinces: Hanoi, Hai Phong, Quang Ninh, Bac Ninh (North); Da Nang, Quang Nam, Quang Ngai (Central); HCMC, Dong Nai, Binh Duong, Long An, Ba Ria Vung Tau (South). Filter one province or a whole region. Old and post-2025-merger names both count (e.g. Thu Dau Mot tags Binh Duong; "Tay Ninh" tags Long An / Tay Ninh because new Tay Ninh includes Long An). Edit the lists in `tagger.py`.
 - **Promotional flag**: sponsored articles and sales copy ("ưu đãi", "chiết khấu", "giá chỉ từ", "đẳng cấp thượng lưu"…) get a yellow "Promotional?" badge and drop in the priority order. Show them flagged, hide them, or show only them.
-- **Priority score (P#)**: deals weigh most, then pricing, supply, land and policy; headline hits and priority provinces count extra; promotional articles lose points. Sort by "Priority first" to see the deal and pricing news at the top.
+- **Priority score (P#)**: deals weigh most, then pricing, supply, land and policy; headline hits and priority provinces count extra; promotional articles lose points. Sort by "Priority first" to see the deal and pricing news at the top regardless of source.
 - **Star** articles to keep a shortlist, filter by source and date, **Export CSV** (opens in Excel with Vietnamese intact).
 - **Sources panel**: shows which sources worked at the last fetch. To add one, paste any link (an RSS feed, or a newspaper's section page such as a "Bất động sản" page) and press Add source: the app works out how to read it and shows a few headlines it found. Tick "Government source" for official sites. Pause or remove any source.
-- **Official sources (🏛)**: Công báo and Thanh tra items get an Official badge and a "Official sources only" filter. Numbered legal documents (e.g. 407/2026/NĐ-CP, 22/2026/QĐ-UBND) get a "Legal documents" tag in any source.
+- **Official sources (🏛) come first**: government sites and gazettes (Công báo, ministries, provincial portals) get an Official badge, a blue left border, +4 priority points when they are about real estate, and the default sort "🏛 Official first" puts them above press items. The Digest and the daily report open with an Official block. Off-topic government items (staff rules, festivals) still drop out through the real estate filter. A provincial portal's items are tagged with its province even when the text doesn't name it. Numbered legal documents (e.g. 407/2026/NĐ-CP, 22/2026/QĐ-UBND) get a "Legal documents" tag in any source.
 
 ## Sources
-`sources.json` holds 36 sources: 27 newspapers (VnExpress, CafeF, CafeBiz, CafeLand, Tuổi Trẻ, Dân Trí, VietNamNet, Người Quan Sát, Báo Xây dựng, Reatimes, Báo Đầu tư, VietnamFinance, Kinh tế & Đô thị, The Investor, VnEconomy English), plus 9 official/legal sources (Công báo Chính phủ, Công báo TP.HCM, Hải Phòng, Quảng Ngãi, Thanh tra Chính phủ, Báo Thanh tra nhà đất, Thư viện Pháp luật nhà đất).
+`sources.json` holds 70 sources: 46 newspapers and legal sites, plus 24 official government sources (🏛): Công báo Chính phủ and Chính phủ Hệ thống văn bản, Báo Chính phủ Chính sách mới, Thanh tra Chính phủ, Bộ Xây dựng, Bộ Nông nghiệp và Môi trường, Công báo TP.HCM, Hải Phòng, Quảng Ngãi and Đồng Nai, Sở QH-KT TP.HCM, and the Đà Nẵng, Quảng Ngãi and Đồng Nai portals.
 - `type: rss` reads the paper's official RSS feed.
 - `type: html` is a page reader for papers without a usable feed: it opens the section page, picks the article links matching `pattern`, then opens up to 25 new articles per run to get their summary and date.
+- `official: true` marks a government source; `province` tags a provincial source's items with its province.
 - `checked: true` means the URL was opened and confirmed when the list was made. Unchecked ones come from the papers' own menus or RSS pages; the Sources panel tells you after the first fetch whether they work.
 - A page reader breaks if a paper redesigns its site. The Sources panel then shows "no article links found".
 
@@ -61,6 +62,13 @@ Tagging is keyword based (`tagger.py`), in English and Vietnamese. Edit the keyw
 - `python3 tracker.py export` write `articles.csv`
 - `python3 tracker.py analyze 400` read the full text of up to 400 older articles (prices, legal, developers)
 - `python3 tracker.py retag` re-apply tags after editing `tagger.py`
+
+## Official sources (v1.11, 5 Dec 2026)
+Tested from the GitHub runner on 5 Dec 2026. Added and working: Bộ Xây dựng (Chỉ đạo điều hành, Văn bản mới, Chiến lược quy hoạch, Tin tổng hợp, Quy hoạch kiến trúc), Bộ Nông nghiệp và Môi trường, Chính phủ Hệ thống văn bản (vanban.chinhphu.vn), Sở Quy hoạch - Kiến trúc TP.HCM (2 pages), Đà Nẵng portal, Quảng Ngãi portal, Đồng Nai portal (Chỉ đạo điều hành; Giá đất, đấu giá, đấu thầu; Kinh tế xã hội; Đầu tư dự án) and Công báo Đồng Nai.
+- Công báo TP.HCM: the old RSS address now returns a web page, so it is read as a page from https://congbao.hochiminhcity.gov.vn/cong-bao/van-ban/van-ban-phap-luat-thanh-pho.
+- Not reachable from GitHub's servers (time out, refuse or blocked): hanoi.gov.vn and its departments, bacninh.gov.vn, tayninh.gov.vn (Long An), haiphong.gov.vn portal (403), quangninh.gov.vn RSS page, vbpl.vn, Thư viện Pháp luật. Binh Duong and Ba Ria - Vung Tau portals are gone after the merger into TP.HCM. They may open from a computer in Vietnam: paste the link into Add source and tick Government source.
+- Báo Chính phủ "Chỉ đạo, quyết định" page (added 25 Nov) no longer lists articles; replaced by the paper's "Chính sách mới" RSS feed.
+- Fixes: "Add source" failed on every web page since v1.10 (a feed-check error was not caught); links with Vietnamese letters (Công báo TP.HCM) could not be opened.
 
 ## Maintenance (v1.10, 4 Dec 2026)
 - Báo Xây dựng feeds write times as "+07"; these were read as 7 minutes ahead of UTC, so their articles looked up to 7 hours newer than they were and sat at the top of the lists. Fixed, and the stored times are repaired once when the app next opens the database. Any publish time more than 15 minutes in the future is now treated as a time-zone slip.
