@@ -561,11 +561,10 @@
       "enabled": true
     },
     {
-      "name": "Pháp luật TP.HCM - Địa ốc",
+      "name": "Tuổi Trẻ - Pháp luật TP.HCM (ex-PLO)",
       "type": "html",
-      "url": "https://plo.vn/nha-dat.htm",
-      "pattern": "https://plo\\.vn/[a-z0-9-]+-\\d{15,}\\.htm",
-      "re_section": true,
+      "url": "https://tuoitre.vn/tto-plo.htm",
+      "pattern": "https://tuoitre\\.vn/[a-z0-9-]+-\\d{15,}\\.htm",
       "checked": false,
       "enabled": true
     },
