@@ -20,8 +20,8 @@ jobs:
     env:
       MAX_BODIES: "300"   # articles whose full text is read per run (prices, legal details, developers)
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-python@v5
+      - uses: actions/checkout@v5
+      - uses: actions/setup-python@v6
         with:
           python-version: "3.12"
       - name: Restore the article database (kept on the 'data' branch so main stays small)
@@ -39,7 +39,7 @@ jobs:
           git -c user.name="news-bot" -c user.email="news-bot@users.noreply.github.com" add articles.db
           git -c user.name="news-bot" -c user.email="news-bot@users.noreply.github.com" commit -q -m "Database $(date -u +%Y-%m-%dT%H:%MZ)"
           git push -q -f "https://x-access-token:${{ secrets.GITHUB_TOKEN }}@github.com/${{ github.repository }}.git" data
-      - uses: actions/upload-pages-artifact@v3
+      - uses: actions/upload-pages-artifact@v5
         with:
           path: site
   deploy:
