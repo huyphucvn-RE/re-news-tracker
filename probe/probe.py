@@ -2,17 +2,8 @@ import sys, re, collections, urllib.error, urllib.parse
 sys.path.insert(0, ".")
 import tracker
 C = """
-https://tienphong.vn/dia-oc/
-https://znews.vn/bat-dong-san.html
-https://baochinhphu.vn/kinh-te.htm
-https://www.vietnamplus.vn/
-https://www.vietnamplus.vn/rss/kinhte-311.rss
-https://plo.vn/
-https://plo.vn/dia-oc.htm
-https://plo.vn/bat-dong-san.htm
-https://plo.vn/kinh-te/dia-oc.htm
-https://plo.vn/rss/dia-oc.rss
-https://plo.vn/rss/home.rss
+https://plo.vn/nha-dat.htm
+https://www.vietnamplus.vn/kinhte/
 """.split()
 for u in C:
     print("=" * 20, u, flush=True)

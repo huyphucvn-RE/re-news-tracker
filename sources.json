@@ -563,8 +563,8 @@
     {
       "name": "Pháp luật TP.HCM - Địa ốc",
       "type": "html",
-      "url": "https://plo.vn/dia-oc/",
-      "pattern": "https://plo\\.vn/[a-z0-9-]+-post\\d+\\.html",
+      "url": "https://plo.vn/nha-dat.htm",
+      "pattern": "https://plo\\.vn/[a-z0-9-]+-\\d{15,}\\.htm",
       "re_section": true,
       "checked": false,
       "enabled": true
@@ -572,7 +572,7 @@
     {
       "name": "VietnamPlus - Kinh tế",
       "type": "html",
-      "url": "https://www.vietnamplus.vn/kinh-te/",
+      "url": "https://www.vietnamplus.vn/kinhte/",
       "pattern": "https://www\\.vietnamplus\\.vn/[a-z0-9-]+-post\\d+\\.vnp",
       "checked": false,
       "enabled": true
