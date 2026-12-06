@@ -3,22 +3,16 @@ sys.path.insert(0, ".")
 import tracker
 C = """
 https://tienphong.vn/dia-oc/
-https://tienphong.vn/kinh-te/dia-oc/
-https://tienphong.vn/
-https://tienphong.vn/rss/dia-oc-89.rss
 https://znews.vn/bat-dong-san.html
-https://znews.vn/
-https://znews.vn/kinh-doanh-tai-chinh.html
 https://baochinhphu.vn/kinh-te.htm
-https://baochinhphu.vn/
-https://baochinhphu.vn/kinh-te.rss
-https://plo.vn/dia-oc/
-https://plo.vn/
-https://plo.vn/kinh-te/dia-oc/
-https://www.vietnamplus.vn/kinh-te/
 https://www.vietnamplus.vn/
-https://www.vietnamplus.vn/kinh-te/bat-dong-san/
 https://www.vietnamplus.vn/rss/kinhte-311.rss
+https://plo.vn/
+https://plo.vn/dia-oc.htm
+https://plo.vn/bat-dong-san.htm
+https://plo.vn/kinh-te/dia-oc.htm
+https://plo.vn/rss/dia-oc.rss
+https://plo.vn/rss/home.rss
 """.split()
 for u in C:
     print("=" * 20, u, flush=True)
@@ -39,5 +33,15 @@ for u in C:
     for h in list(dict.fromkeys(hrefs))[:400]:
         if re.search(r"\d{5,}", h) or "dia-oc" in h or "bat-dong-san" in h: print("  ", h)
     # section links
-    for h in sorted(set(x for x in hrefs if re.search(r"dia-oc|bat-dong-san|kinh-te|\.rss", x) and not re.search(r"\d{6,}", x)))[:40]:
+    for h in sorted(set(x for x in hrefs if not re.search(r"\d{6,}", x)))[:80]:
         print("  sec", h)
+
+print("##### current config through tracker._download")
+import json
+for src in json.load(open("sources.json"))["sources"]:
+    if any(k in src["url"] for k in ["tienphong","znews","baochinhphu.vn/kinh-te","plo.vn","vietnamplus"]):
+        try:
+            items, err = tracker._download(src)
+            print("CFG", src["name"], "->", len(items), err)
+            for it in (items or [])[:3]: print("     ", it.get("title","")[:80] if isinstance(it,dict) else it)
+        except Exception as e: print("CFG", src["name"], "ERR", repr(e))
