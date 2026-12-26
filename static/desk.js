@@ -247,6 +247,7 @@
       ${sec("New on the trackers", trk.filter((f) => f.stage !== "Mentioned" && (f.kind !== "infra" || f.stage)), trkLine, 6)}
       ${sec("Legal documents", g.legal, (x) => `<li><b>${esc(x.doc_type)} ${esc(x.doc_no)}</b> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a></li>`)}
       ${sec("Prices reported", g.prices, (p) => `<li><b>${num(p.value)}${p.value_high ? "–" + num(p.value_high) : ""} ${esc(p.label)}</b> ${esc(p.kind)}${p.province ? ", " + esc(p.province) : ""}: <a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a></li>`)}
+      ${sec("Bank rates that moved", g.rate_moves, (r) => `<li><b>${esc(r.bank)}</b> ${esc(r.kind)}${r.term ? " " + esc(r.term) + " months" : ""}: ${num(r.was, 2)}% to <b>${num(r.rate, 2)}%</b> <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></li>`, 6)}
       ${sec("Your developers", g.developers, (a) => `<li><b>${esc(a.developers)}</b> <a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.title)}</a></li>`)}
       ${!g.count ? '<div class="empty" style="padding:16px">Nothing new yet today.</div>' : ""}
       <div class="row" style="margin-top:12px;justify-content:flex-end"><button id="dFull">Open full digest</button><button class="primary" id="dOk">Got it</button></div></div>`;

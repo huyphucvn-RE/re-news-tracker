@@ -29,7 +29,9 @@ import xml.etree.ElementTree as ET
 from datetime import datetime, timedelta, timezone
 from http.server import BaseHTTPRequestHandler, ThreadingHTTPServer
 
+import comps
 import insights
+import rates
 import tagger
 import trackers
 
@@ -47,7 +49,7 @@ PHONE_URL = ""
 
 # ---------------------------------------------------------------- storage
 def db():
-    con = sqlite3.connect(DB_PATH)
+    con = sqlite3.connect(DB_PATH, timeout=60)  # page readers check known links from worker threads
     con.row_factory = sqlite3.Row
     con.executescript(
         """
@@ -89,6 +91,12 @@ def db():
             id INTEGER PRIMARY KEY, article_id INTEGER, kind TEXT, key TEXT, name TEXT, stage TEXT,
             province TEXT, data TEXT, snippet TEXT
         );
+        CREATE TABLE IF NOT EXISTS rates (
+            id INTEGER PRIMARY KEY, article_id INTEGER, bank TEXT, kind TEXT, term TEXT, rate REAL, rate_high REAL,
+            cond TEXT, snippet TEXT
+        );
+        CREATE TABLE IF NOT EXISTS comp_review (k TEXT PRIMARY KEY, data TEXT, updated TEXT);
+        CREATE INDEX IF NOT EXISTS rates_article ON rates(article_id);
         CREATE INDEX IF NOT EXISTS facts_article ON facts(article_id);
         CREATE INDEX IF NOT EXISTS articles_published ON articles(published);
         CREATE INDEX IF NOT EXISTS articles_dup_of ON articles(dup_of);
@@ -141,6 +149,11 @@ def db():
         _retag(con)
         con.execute("INSERT OR REPLACE INTO meta (k,v) VALUES ('official_boost','1')")
         con.commit()
+    if not con.execute("SELECT 1 FROM meta WHERE k='price_decimals'").fetchone():
+        _fix_price_decimals(con)
+    v = con.execute("SELECT v FROM meta WHERE k='rates_rules'").fetchone()
+    if not v or int(v[0]) < rates.RULES_VERSION:
+        _rerates(con)
     return con
 
 
@@ -482,6 +495,44 @@ def _refacts(con):
     con.commit()
 
 
+def _save_rates(con, article_id, title, text):
+    con.execute("DELETE FROM rates WHERE article_id=?", (article_id,))
+    for x in rates.extract(title, text):
+        con.execute("INSERT INTO rates (article_id,bank,kind,term,rate,rate_high,cond,snippet) VALUES (?,?,?,?,?,?,?,?)",
+                    (article_id, x["bank"], x["kind"], x["term"], x["rate"], x["rate_high"], x["cond"], x["snippet"]))
+
+
+def _rerates(con):
+    """Read bank rates from stored headlines and summaries; full texts of recent rate articles are read again at the next fetch."""
+    for r in con.execute("SELECT id,title,summary FROM articles WHERE relevance<>'off' AND dup_of IS NULL").fetchall():
+        _save_rates(con, r[0], r[1], r[2] or "")
+    con.execute("UPDATE articles SET analyzed=0 WHERE published>=? AND relevance<>'off' AND dup_of IS NULL AND official=0 AND ("
+                + " OR ".join("title LIKE ?" for _ in range(4)) + ")",
+                (_since(45), "%ãi suất%", "%ãi vay%", "%vay mua nhà%", "%tiết kiệm%"))
+    con.execute("INSERT OR REPLACE INTO meta VALUES ('rates_rules', ?)", (str(rates.RULES_VERSION),))
+    con.commit()
+
+
+def _insert_price(con, article_id, pr, province, segment):
+    con.execute("INSERT INTO prices (article_id,kind,value,value_high,currency,unit,per,label,province,segment,snippet)"
+                " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
+                (article_id, pr["kind"], pr["value"], pr["value_high"], pr["currency"], pr["unit"], pr["per"],
+                 pr["label"], province, segment, pr["snippet"]))
+
+
+def _fix_price_decimals(con):
+    """Prices written with a decimal point ("20.47-28.73 triệu") used to be read as 47 and 73: read those sentences again."""
+    bad = con.execute("SELECT article_id, snippet, MIN(province) province, MIN(segment) segment FROM prices "
+                      "WHERE snippet LIKE '%.%' GROUP BY article_id, snippet").fetchall()
+    for r in bad:
+        if re.search(r"(?<![\d.])\d{1,3}\.\d{1,2}(?!\d)", r["snippet"]):
+            con.execute("DELETE FROM prices WHERE article_id=? AND snippet=?", (r["article_id"], r["snippet"]))
+            for pr in insights.extract_prices(r["snippet"]):
+                _insert_price(con, r["article_id"], pr, r["province"], r["segment"])
+    con.execute("INSERT OR REPLACE INTO meta VALUES ('price_decimals', '1')")
+    con.commit()
+
+
 def _body(url):
     try:
         return insights.article_text(_get(url))
@@ -508,10 +559,8 @@ def analyze_pending(limit=None, con=None):
         con.execute("DELETE FROM prices WHERE article_id=?", (r["id"],))
         for pr in insights.extract_prices(r["title"] + ". " + text):
             provs = tagger._match_word(tagger.normalize(pr["snippet"]), tagger.PROVINCES) or (r["provinces"] or "").split(",")
-            con.execute("INSERT INTO prices (article_id,kind,value,value_high,currency,unit,per,label,province,segment,snippet)"
-                        " VALUES (?,?,?,?,?,?,?,?,?,?,?)",
-                        (r["id"], pr["kind"], pr["value"], pr["value_high"], pr["currency"], pr["unit"], pr["per"],
-                         pr["label"], provs[0] if provs else "", seg, pr["snippet"]))
+            _insert_price(con, r["id"], pr, provs[0] if provs else "", seg)
+        _save_rates(con, r["id"], r["title"], text)
         lg = insights.legal_info(r["title"], text, bool(r["official"]))
         con.execute("DELETE FROM legal WHERE article_id=?", (r["id"],))
         if lg:
@@ -643,6 +692,7 @@ def fetch_all():
     with _lock:
         cfg = load_sources()
         sources = [s for s in cfg["sources"] if s.get("enabled", True)]
+        db().close()  # run any one-time database upgrade here, before the worker threads open the database
         with ThreadPoolExecutor(max_workers=8) as pool:
             results = list(pool.map(_download, sources))
         con = db()
@@ -840,10 +890,94 @@ def _since(days):
 def get_prices(days=180):
     con = db()
     rows = [dict(r) for r in con.execute(
-        "SELECT p.*, a.title, a.url, a.source, a.published FROM prices p JOIN articles a ON a.id=p.article_id "
+        "SELECT p.*, a.title, a.url, a.source, a.published, a.provinces FROM prices p JOIN articles a ON a.id=p.article_id "
         "WHERE a.published>=? ORDER BY a.published DESC", (_since(days),))]
+    facts = [dict(r) for r in con.execute("SELECT article_id, kind, name FROM facts WHERE name<>''")]
     con.close()
+    comps.annotate(rows, facts)
+    for r in rows:
+        del r["provinces"]
     return {"prices": rows}
+
+
+def get_reviews():
+    """Daniel's decisions on price comparables: {key: {status, project, asset, market, note, row}}."""
+    con = db()
+    out = {r["k"]: json.loads(r["data"]) for r in con.execute("SELECT k, data FROM comp_review")}
+    con.close()
+    return {"reviews": out}
+
+
+def save_review(k, data):
+    con = db()
+    if data:
+        con.execute("INSERT OR REPLACE INTO comp_review VALUES (?,?,?)",
+                    (k, json.dumps(data, ensure_ascii=False), datetime.now(timezone.utc).isoformat()))
+    else:
+        con.execute("DELETE FROM comp_review WHERE k=?", (k,))
+    con.commit()
+    con.close()
+
+
+def get_rates(days=365):
+    """Bank rates read from articles, newest first. was / was_date = the previous reading of the same bank, product, term and conditions."""
+    con = db()
+    rows = [dict(r) for r in con.execute(
+        "SELECT r.*, a.title, a.url, a.source, a.published FROM rates r JOIN articles a ON a.id=r.article_id "
+        "WHERE a.published>=? AND a.dup_of IS NULL ORDER BY a.published DESC, r.id", (_since(days),))]
+    con.close()
+    key = lambda r: (r["bank"], r["kind"], r["term"], r["cond"])
+    # one article giving two rates for the same product (e.g. two deposit sizes) can't be compared with the next one
+    count = {}
+    for r in rows:
+        count[key(r), r["article_id"]] = count.get((key(r), r["article_id"]), 0) + 1
+    last = {}
+    for r in reversed(rows):
+        if r["bank"] == "Market" or r["rate_high"] or (r["kind"] == "deposit" and not r["term"]) or count[key(r), r["article_id"]] > 1:
+            continue
+        old = last.get(key(r))
+        if old:
+            r["was"], r["was_date"] = old["rate"], old["published"]
+        last[key(r)] = r
+    return {"rates": rows}
+
+
+RATE_MOVE = 0.5  # percentage points that count as a big change in the daily report
+
+
+def rate_moves(since):
+    """Banks whose rate moved by RATE_MOVE or more, reported since the given time."""
+    return [r for r in get_rates(90)["rates"] if r["published"] >= since and "was" in r and abs(r["rate"] - r["was"]) >= RATE_MOVE]
+
+
+_LAND_RE = re.compile(r"bang gia (?:cac loai )?dat|he so (?:dieu chinh )?(?:muc )?(?:bien dong )?(?:thi truong )?(?:ve )?gia dat|he so dieu chinh (?:muc )?bien dong|he so k(?![a-z])|"
+                      r"(?:giam|tang) \d+% gia dat")
+_LAND_DRAFT = re.compile(r"du thao|de xuat|lay y kien|khao sat|sap (?:dieu chinh|thay doi)|xay dung|ke hoach|gop y|se duoc|gap rut|ra soat")
+
+
+def get_land(days=400):
+    """Land price tables and coefficients (K): hand-checked documents per province, plus what the news and gazettes say."""
+    with open(os.path.join(HERE, "landprice.json"), encoding="utf-8") as f:
+        base = json.load(f)
+    con = db()
+    items = []
+    for r in con.execute(
+            "SELECT a.id,a.title,a.summary,a.url,a.source,a.published,a.official,a.provinces,l.doc_type,l.doc_no FROM articles a "
+            "LEFT JOIN legal l ON l.article_id=a.id WHERE a.published>=? AND a.relevance<>'off' AND a.dup_of IS NULL AND a.promo=0 "
+            "ORDER BY a.published DESC", (_since(days),)):
+        title = tagger.normalize(r["title"])
+        if not _LAND_RE.search(title):
+            continue
+        # a province in the headline wins over places merely mentioned in the summary
+        provs = tagger._match_word(title, tagger.PROVINCES) or [p for p in (r["provinces"] or "").split(",") if p]
+        d = {k: r[k] for k in ("id", "title", "url", "source", "published", "official", "doc_type", "doc_no")}
+        d["summary"] = (r["summary"] or "")[:300]
+        d["provinces"] = ",".join(provs)
+        d["about"] = "k" if re.search(r"he so", title) else "table"
+        d["draft"] = int(bool(_LAND_DRAFT.search(title)) and not r["official"])
+        items.append(d)
+    con.close()
+    return dict(base, items=items)
 
 
 def get_legal(days=365):
@@ -911,7 +1045,7 @@ def digest(hours=24):
         k = (f["kind"], f.get("key") or f["snippet"][:40], f.get("stage"))
         if k not in trk:
             trk[k] = f
-    return {"hours": hours, "since": since, "official": official, "regions": regions, "national": national,
+    return {"hours": hours, "since": since, "rate_moves": rate_moves(since), "official": official, "regions": regions, "national": national,
             "legal": legal, "prices": prices, "developers": dev, "trackers": list(trk.values())[:40],
             "count": len(arts)}
 
@@ -964,10 +1098,11 @@ def prices_csv():
     import io
     buf = io.StringIO()
     w = csv.writer(buf)
-    w.writerow(["published", "province", "segment", "type", "value", "value_high", "unit", "source", "title", "evidence", "url"])
+    w.writerow(["published", "province", "segment", "type", "value", "value_high", "unit", "project", "property_type", "market", "check",
+                "source", "title", "evidence", "url"])
     for p in get_prices(3650)["prices"]:
         w.writerow([p["published"][:10], p["province"], p["segment"], p["kind"], p["value"], p["value_high"] or "",
-                    p["label"], p["source"], p["title"], p["snippet"], p["url"]])
+                    p["label"], p["project"], p["asset"], p["market"], p["issues"], p["source"], p["title"], p["snippet"], p["url"]])
     return ("\ufeff" + buf.getvalue()).encode("utf-8")
 
 
@@ -1011,6 +1146,9 @@ def export_csv(path=None):
 
 
 # ---------------------------------------------------------------- web server
+PAGE_JS = ("xlsx.js", "inputs.js", "desk.js", "tools.js")
+
+
 class Handler(BaseHTTPRequestHandler):
     def log_message(self, *a):
         pass
@@ -1037,7 +1175,7 @@ class Handler(BaseHTTPRequestHandler):
             self.send_header("Content-Type", "text/html; charset=utf-8")
             self.end_headers()
             self.wfile.write(body)
-        elif u.path in ("/tools.js", "/desk.js"):
+        elif u.path[1:] in PAGE_JS:
             with open(os.path.join(HERE, "static", u.path[1:]), "rb") as f:
                 body = f.read()
             self.send_response(200)
@@ -1067,6 +1205,12 @@ class Handler(BaseHTTPRequestHandler):
             self._json(digest(int(params.get("hours", 24))))
         elif u.path == "/api/trackers":
             self._json(get_trackers(params.get("days", 365)))
+        elif u.path == "/api/comp":
+            self._json(get_reviews())
+        elif u.path == "/api/rates":
+            self._json(get_rates(params.get("days", 365)))
+        elif u.path == "/api/land":
+            self._json(get_land())
         elif u.path == "/api/popular":
             self._json(popular(int(params.get("days", 7))))
         elif u.path == "/api/info":
@@ -1089,6 +1233,10 @@ class Handler(BaseHTTPRequestHandler):
             self._json({"report": fetch_all()})
         elif u.path == "/api/watchlist":
             save_watchlist(self._body().get("developers", []))
+            self._json({"ok": True})
+        elif u.path == "/api/comp":
+            b = self._body()
+            save_review(b["k"], b.get("data"))
             self._json({"ok": True})
         elif u.path == "/api/star":
             b = self._body()
@@ -1154,7 +1302,7 @@ def build_site(out_dir=None):
             "prices": get_prices(180)["prices"], "legal": get_legal(365)["legal"],
             "developers": get_developers(180), "digest": {"24": digest(24), "168": digest(168)},
             "popular": {"7": popular(7), "30": popular(30)}, "type_labels": tagger.TYPE_LABELS,
-            "trackers": get_trackers(365)["facts"],
+            "trackers": get_trackers(365)["facts"], "rates": get_rates(365)["rates"], "land": get_land(),
             "sources": load_sources()["sources"], "regions": tagger.REGION,
             "keys": {"segments": list(tagger.SEGMENTS), "signals": list(tagger.SIGNALS) + ["legal_doc"]}}
     with open(os.path.join(out_dir, "data.json"), "w", encoding="utf-8") as f:
@@ -1168,7 +1316,7 @@ def build_site(out_dir=None):
     with open(os.path.join(out_dir, "index.html"), "w", encoding="utf-8") as f:
         f.write(page)
     import shutil
-    for js in ("tools.js", "desk.js"):
+    for js in PAGE_JS:
         shutil.copy(os.path.join(HERE, "static", js), os.path.join(out_dir, js))
     print(f"site written to {out_dir} ({len(arts)} articles)")
 
@@ -1213,6 +1361,41 @@ def serve(open_browser=True, phone=False, fetch_first=False):
         pass
 
 
+def merge_db(path, label):
+    """Copy articles (with their prices, legal details, facts and most-read history) that are in another copy
+    of the database but missing here. All or nothing, and done once per label."""
+    con = db()
+    if con.execute("SELECT 1 FROM meta WHERE k=?", ("merged_" + label,)).fetchone():
+        print(f"  {label}: already merged")
+        return 0
+    con.execute("ATTACH ? AS old", (path,))
+    have = {r[0] for r in con.execute("SELECT name FROM old.sqlite_master WHERE type='table'")}
+    cols = [r[1] for r in con.execute("PRAGMA main.table_info(articles)") if r[1] != "id"]
+    names = ",".join(cols)
+    with con:  # one transaction: rolls back on any error
+        first_new = con.execute("SELECT COALESCE(MAX(id),0) FROM main.articles").fetchone()[0]
+        added = con.execute(f"INSERT INTO main.articles ({names}) SELECT {names} FROM old.articles o "
+                            "WHERE NOT EXISTS (SELECT 1 FROM main.articles m WHERE m.url=o.url)").rowcount
+        con.execute("CREATE TEMP TABLE idmap AS SELECT o.id AS old_id, m.id AS new_id, m.id>? AS added "
+                    "FROM old.articles o JOIN main.articles m ON m.url=o.url", (first_new,))
+        con.execute("CREATE INDEX temp.idmap_old ON idmap(old_id)")
+        # dup_of holds an article id, and ids differ between the two databases
+        con.execute("UPDATE main.articles SET dup_of=(SELECT new_id FROM idmap WHERE old_id=main.articles.dup_of) "
+                    "WHERE id>? AND dup_of IS NOT NULL", (first_new,))
+        for table in ("prices", "legal", "facts", "rates"):
+            if table not in have:  # a backup from an older version
+                continue
+            tc = [r[1] for r in con.execute(f"PRAGMA main.table_info({table})") if r[1] not in ("id", "article_id")]
+            con.execute(f"INSERT INTO main.{table} (article_id,{','.join(tc)}) SELECT i.new_id,{','.join('t.' + c for c in tc)} "
+                        f"FROM old.{table} t JOIN idmap i ON i.old_id=t.article_id WHERE i.added")
+        con.execute("INSERT OR IGNORE INTO main.mostread SELECT * FROM old.mostread")
+        con.execute("DELETE FROM meta WHERE k IN ('rates_rules', 'price_decimals')")  # run these upgrades on the restored rows too
+        con.execute("INSERT INTO meta VALUES (?,?)", ("merged_" + label, datetime.now(timezone.utc).isoformat()))
+    con.close()
+    print(f"  {label}: {added} articles restored")
+    return added
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "run"
     if cmd == "fetch":
@@ -1234,6 +1417,8 @@ if __name__ == "__main__":
         analyze_pending(limit=n)
     elif cmd == "retag":
         retag_all()
+    elif cmd == "merge-db":  # merge-db <file> <label>: bring back articles from a backup
+        merge_db(sys.argv[2], sys.argv[3])
     else:
         print("Fetching feeds...")
         fetch_all()

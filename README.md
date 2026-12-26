@@ -1,4 +1,4 @@
-# Real Estate News Tracker (v1.11)
+# Real Estate News Tracker (v1.12)
 
 Captures articles from real estate and business news RSS feeds, stores them in a local database (`articles.db`), tags each one, and shows a searchable list in your browser.
 
@@ -20,7 +20,9 @@ Needs Python 3.9 or later (python.org), nothing else to install. Unzip the folde
 
 ## What you get
 **Tabs**
-- **Prices**: selling prices, rents, land prices, compensation and auction prices read from the full text of articles, by province and segment, with the evidence sentence and a median table. Export to Excel (CSV).
+- **Prices**: selling prices, rents, land prices, compensation and auction prices read from the full text of articles, by province and segment, with the evidence sentence and a median table. Export to Excel (CSV). Opens on **Comparables**: each price is tied to a project, property type and primary or secondary market, repeat reports are merged, and doubtful ones say why (several prices in one sentence, an old figure, an unusual level). Approve, edit or reject each one; approved prices stay after the article is older than 180 days and go to a real .xlsx file with a summary by project. Approvals are kept on the device where you make them (the computer and the phone page have separate lists).
+- **Rates**: mortgage rates (fixed period and after it), social housing loans and deposits by bank, with term, conditions, the previous reading and the general market level by week. Read from articles, not from the banks' rate cards. A move of 0.5 points or more also shows in the Digest and the daily report.
+- **Land prices**: the land price table and coefficient K for each priority province, with effective dates and links. The document list is `landprice.json`, checked by hand; newer official documents found by the tracker are flagged on the province's card.
 - **Legal**: decrees, circulars, laws and provincial decisions on land prices, LURF/land rent, compensation, planning, housing and real estate business: document number, topics, effective date and the sentence that says what changes. 🆕 marks items new since your last visit.
 - **Developers**: a watchlist (tap to add/remove) with each developer's news grouped into launches, land & M&A, bonds & debt, inspections, results and approvals.
 - **Daily report pop-up**: the first time you open the app each day, a short report pops up: your keyword alerts, top stories by region, new items on the trackers, legal documents, prices and your developers. Reopen it any time with **📰 Today**.

@@ -25,9 +25,31 @@ jobs:
         with:
           python-version: "3.12"
       - name: Restore the article database (kept on the 'data' branch so main stays small)
+        # Never go on with an empty database because of a network error: the save step below overwrites the old one.
         run: |
-          if git fetch --depth 1 origin data; then git show FETCH_HEAD:articles.db > articles.db; fi
-          ls -la articles.db || echo "starting a new database"
+          for try in 1 2 3 4; do
+            if timeout 90 git fetch --depth 1 origin data; then
+              git show FETCH_HEAD:articles.db > articles.db
+              ls -la articles.db
+              exit 0
+            fi
+            code=0; timeout 60 git ls-remote --exit-code origin refs/heads/data || code=$?
+            if [ "$code" = 2 ]; then echo "no data branch yet: starting a new database"; exit 0; fi
+            echo "could not read the data branch (try $try)"; sleep $((try * 15))
+          done
+          echo "::error::Database could not be restored; stopping so the saved one is not overwritten"
+          exit 1
+      - name: Bring back the history lost on 19 Dec 2026 (runs once)
+        continue-on-error: true
+        timeout-minutes: 5
+        env:
+          OLD: 4f48e9f6001ecd1ad0a59c1638b2d9526b01a730   # last database before the loss
+        run: |
+          if python -c "import sqlite3,sys; sys.exit(sqlite3.connect('articles.db').execute(\"SELECT COUNT(*) FROM meta WHERE k='merged_20261219'\").fetchone()[0])"; then
+            timeout 120 git fetch --depth 1 origin "$OLD"
+            git show "$OLD:articles.db" > /tmp/old.db
+            python tracker.py merge-db /tmp/old.db 20261219
+          fi
       - name: Fetch all sources and analyse new articles
         run: python tracker.py fetch
       - name: Build the phone page
