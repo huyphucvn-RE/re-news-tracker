@@ -1213,6 +1213,37 @@ def serve(open_browser=True, phone=False, fetch_first=False):
         pass
 
 
+def merge_db(path, label):
+    """Copy articles (with their prices, legal details, facts and most-read history) that are in another copy
+    of the database but missing here. All or nothing, and done once per label."""
+    con = db()
+    if con.execute("SELECT 1 FROM meta WHERE k=?", ("merged_" + label,)).fetchone():
+        print(f"  {label}: already merged")
+        return 0
+    con.execute("ATTACH ? AS old", (path,))
+    cols = [r[1] for r in con.execute("PRAGMA main.table_info(articles)") if r[1] != "id"]
+    names = ",".join(cols)
+    with con:  # one transaction: rolls back on any error
+        first_new = con.execute("SELECT COALESCE(MAX(id),0) FROM main.articles").fetchone()[0]
+        added = con.execute(f"INSERT INTO main.articles ({names}) SELECT {names} FROM old.articles o "
+                            "WHERE NOT EXISTS (SELECT 1 FROM main.articles m WHERE m.url=o.url)").rowcount
+        con.execute("CREATE TEMP TABLE idmap AS SELECT o.id AS old_id, m.id AS new_id, m.id>? AS added "
+                    "FROM old.articles o JOIN main.articles m ON m.url=o.url", (first_new,))
+        con.execute("CREATE INDEX temp.idmap_old ON idmap(old_id)")
+        # dup_of holds an article id, and ids differ between the two databases
+        con.execute("UPDATE main.articles SET dup_of=(SELECT new_id FROM idmap WHERE old_id=main.articles.dup_of) "
+                    "WHERE id>? AND dup_of IS NOT NULL", (first_new,))
+        for table in ("prices", "legal", "facts"):
+            tc = [r[1] for r in con.execute(f"PRAGMA main.table_info({table})") if r[1] not in ("id", "article_id")]
+            con.execute(f"INSERT INTO main.{table} (article_id,{','.join(tc)}) SELECT i.new_id,{','.join('t.' + c for c in tc)} "
+                        f"FROM old.{table} t JOIN idmap i ON i.old_id=t.article_id WHERE i.added")
+        con.execute("INSERT OR IGNORE INTO main.mostread SELECT * FROM old.mostread")
+        con.execute("INSERT INTO meta VALUES (?,?)", ("merged_" + label, datetime.now(timezone.utc).isoformat()))
+    con.close()
+    print(f"  {label}: {added} articles restored")
+    return added
+
+
 if __name__ == "__main__":
     cmd = sys.argv[1] if len(sys.argv) > 1 else "run"
     if cmd == "fetch":
@@ -1234,6 +1265,8 @@ if __name__ == "__main__":
         analyze_pending(limit=n)
     elif cmd == "retag":
         retag_all()
+    elif cmd == "merge-db":  # merge-db <file> <label>: bring back articles from a backup
+        merge_db(sys.argv[2], sys.argv[3])
     else:
         print("Fetching feeds...")
         fetch_all()
