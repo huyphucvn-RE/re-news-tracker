@@ -76,6 +76,17 @@
     if (name === "developers") return reply(DATA.developers || { articles: [], watchlist: [], all: [] });
     if (name === "digest") return reply((DATA.digest || {})[u.searchParams.get("hours") || "24"] || {});
     if (name === "popular") return reply((DATA.popular || {})[u.searchParams.get("days") || "7"] || { articles: [], papers: [] });
+    if (name === "rates") return reply({ rates: DATA.rates || [] });
+    if (name === "land") return reply(DATA.land || { provinces: [], items: [] });
+    if (name === "comp") {
+      let rv = {};
+      try { rv = JSON.parse(localStorage.getItem("compReviews") || "{}"); } catch (e) {}
+      if (!opts || !opts.body) return reply({ reviews: rv });
+      const b = JSON.parse(opts.body);
+      if (b.data) rv[b.k] = b.data; else delete rv[b.k];
+      try { localStorage.setItem("compReviews", JSON.stringify(rv)); } catch (e) { return reply({ error: "This device's storage is full." }); }
+      return reply({ ok: true });
+    }
     if (name === "trackers") return reply({ facts: DATA.trackers || [] });
     if (name === "note") {
       const b = JSON.parse(opts.body), nt = notes();

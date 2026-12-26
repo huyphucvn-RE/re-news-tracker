@@ -34,7 +34,8 @@ def sentences(text: str):
 
 # ------------------------------------------------------------------ prices
 # Vietnamese numbers: "." groups thousands, "," is the decimal mark ("14,89" = 14.89; "282.000" = 282000).
-_NUM = r"(\d{1,3}(?:\.\d{3})+|\d+(?:,\d+)?)"
+# Some papers also write "20.47" with a decimal point: one or two digits after it can't be a thousands group.
+_NUM = r"(?<![\d.,])(\d{1,3}(?:\.\d{3})+|\d+(?:,\d+|\.\d{1,2}(?!\d))?)"
 _RANGE = _NUM + r"(?:\s*(?:-|–|đến|tới)\s*" + _NUM + r")?"
 _PRICE_RE = re.compile(
     _RANGE + r"\s*(triệu|tr|tỷ|nghìn|ngàn|đồng|usd|đô la mỹ|\$)\s*(?:đồng|vnđ|vnd)?\s*"

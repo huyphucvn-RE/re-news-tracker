@@ -66,6 +66,18 @@ table{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:8px}td,th{
 .notebtn{cursor:pointer;border:none;background:none;font-size:14px;padding:0 4px;opacity:.55}.notebtn.on{opacity:1}
 .mynote{font-size:12.5px;margin-top:5px;background:var(--sig);border-radius:5px;padding:3px 7px}
 .sig.ok{color:var(--residential)}.sig.err{color:#d32f2f}
+.comp{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:8px}
+.comp a{color:var(--ink)}
+.comp .top{display:flex;gap:10px;align-items:flex-start;justify-content:space-between}
+.comp .val{font-size:17px;font-weight:700;white-space:nowrap;text-align:right}
+.comp .why{color:#a15c00;font-size:12.5px;margin-top:4px}
+.comp .acts{display:flex;gap:6px;margin-top:8px;flex-wrap:wrap}
+.comp .acts button{min-height:32px}
+.fld{display:block;margin:8px 0;font-size:12.5px;color:var(--mute)}.fld input,.fld select{display:block;width:100%;color:var(--ink);margin-top:2px}
+.viz{--s1:#257de0;--grid:var(--line);position:relative}
+.viz .tip{position:absolute;pointer-events:none;background:var(--card);border:1px solid var(--line);border-radius:6px;padding:5px 8px;font-size:12.5px;box-shadow:0 2px 8px rgba(0,0,0,.15);display:none;max-width:230px}
+.viz svg{display:block;width:100%;height:auto}
+@media (prefers-color-scheme:dark){.viz{--s1:#338ced}.comp .why{color:#f0b35a}}
 /* phone layout */
 @media (max-width:700px){
   header{position:static;padding:10px 12px}
@@ -80,6 +92,7 @@ table{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:8px}td,th{
   .chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
   .chip{white-space:nowrap}
   .art{padding:10px}
+  .cfRow select{flex:1 1 44%;min-width:0}
   .art a.t{font-size:16px;line-height:1.35}
   .src{margin-left:0;width:100%}
   #srcTable tr{display:block;border-bottom:1px solid var(--line);padding:6px 0}
@@ -92,7 +105,7 @@ table{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:8px}td,th{
 <body>
 <header>
   <h1>Real Estate News Tracker <span><button id="dailyBtn" title="Today's report">📰 Today</button> <button id="filterBtn">Filters ▾</button></span></h1>
-  <nav id="tabs"><button data-tab="news" class="on">News</button><button data-tab="prices">Prices</button><button data-tab="legal">Legal</button><button data-tab="developers">Developers</button><button data-tab="digest">Digest</button><button data-tab="trackers">Trackers</button><button data-tab="reports">Reports</button><button data-tab="alerts">Alerts &amp; notes</button></nav>
+  <nav id="tabs"><button data-tab="news" class="on">News</button><button data-tab="prices">Prices</button><button data-tab="rates">Rates</button><button data-tab="land">Land prices</button><button data-tab="legal">Legal</button><button data-tab="developers">Developers</button><button data-tab="digest">Digest</button><button data-tab="trackers">Trackers</button><button data-tab="reports">Reports</button><button data-tab="alerts">Alerts &amp; notes</button></nav>
   <div id="newsControls">
   <div class="row">
     <input type="search" id="q" placeholder="Search (accents optional: 'gia dat' finds 'giá đất')">
@@ -232,6 +245,8 @@ fetch("/api/info").then(r=>r.json()).then(d=>{ if(d.updated){$("count").insertAd
 load();
 </script>
 <script src="desk.js"></script>
+<script src="xlsx.js"></script>
+<script src="inputs.js"></script>
 <script src="tools.js"></script>
 </body>
 </html>
