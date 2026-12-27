@@ -2,7 +2,7 @@ name: Fetch news and publish phone page
 
 on:
   schedule:
-    - cron: "15 * * * *"   # every hour
+    - cron: "7,37 * * * *"   # twice an hour: since 22 Dec 2026 GitHub skips most scheduled runs (4 a day instead of 24)
   workflow_dispatch: {}     # "Run workflow" button for a manual refresh
 
 permissions:

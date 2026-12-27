@@ -3,7 +3,18 @@
 (function () {
   const realFetch = window.fetch.bind(window);
   let DATA = null;
-  const load = async () => DATA || (DATA = await (await realFetch("data.json", { cache: "no-store" })).json());
+  const load = async () => {
+    if (DATA) return DATA;
+    const d = await (await realFetch("data.json", { cache: "no-store" })).json();
+    // prices and trackers leave out what their article already has (see _slim in tracker.py)
+    const by = new Map(d.articles.map((a) => [a.id, a]));
+    for (const k of ["prices", "trackers"]) (d[k] || []).forEach((r) => {
+      const a = by.get(r.article_id) || {};
+      for (const f of ["title", "url", "source", "published", "developers", "official"]) if (r[f] === undefined) r[f] = a[f] === undefined ? "" : a[f];
+      for (const f of k === "prices" ? ["province", "segment", "per", "project", "asset", "market", "issues"] : ["province", "name", "stage", "snippet"]) if (r[f] === undefined) r[f] = "";
+    });
+    return (DATA = DATA || d);
+  };
   const norm = (t) => " " + (t || "").toLowerCase().replace(/đ/g, "d").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ") + " ";
   const has = (csv, k) => ("," + (csv || "") + ",").includes("," + k + ",");
   const stars = () => { try { return JSON.parse(localStorage.getItem("stars") || "{}"); } catch (e) { return {}; } };

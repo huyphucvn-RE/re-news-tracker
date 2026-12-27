@@ -53,11 +53,12 @@ def _num(s):
     return float(s.replace(",", "."))
 
 
+_RETAIL_OFFICE = re.compile(r"ban le|retail|mat pho|tren pho|tai pho|van phong|office")
 _KIND_RULES = [
     ("compensation", ["boi thuong", "den bu", "tai dinh cu", "ho tro di doi"]),
     ("auction", ["dau gia", "khoi diem", "trung dau gia", "auction"]),
     ("land price", ["bang gia dat", "gia dat", "he so dieu chinh", "land price", "tien su dung dat"]),
-    ("industrial rent", ["khu cong nghiep", "nha xuong", "kho", "industrial", "warehouse", "kcn"]),
+    ("industrial rent", ["khu cong nghiep", "nha xuong", "nha kho", "kho bai", "kho xuong", " kho ", "industrial", "warehouse", "kcn"]),
     ("rent", ["thue", "rent", "lease", "cho thue"]),
     ("social housing price", ["nha o xa hoi", "social housing", "nha o cong nhan"]),
     ("selling price", ["gia ban", "mo ban", "can ho", "chung cu", "biet thu", "nha pho", "lien ke", "giao dich", "rao ban", "gia"]),
@@ -69,13 +70,15 @@ def _kind(before: str, after: str, per_period: bool, currency: str) -> str:
     for context_norm in (before[-60:], before, after):
         for kind, words in _KIND_RULES:
             if any(w in context_norm for w in words):
+                if kind == "industrial rent" and _RETAIL_OFFICE.search(before) and not re.search(r"cong nghiep|nha xuong|industrial", before[-60:]):
+                    continue  # shop or office rent in an article that also covers warehouses
                 if kind in ("rent", "industrial rent") and not per_period and "gia thue" not in before[-40:] \
                         and "rent" not in before[-40:]:
                     continue  # "mua, thuê nhà ở xã hội, giá 14,9 triệu/m2" is a selling price
                 if kind in ("rent", "industrial rent") or not per_period:
                     return kind
     if per_period:
-        return "industrial rent" if currency == "USD" else "rent"
+        return "rent"
     return "price (unclassified)"
 
 
@@ -101,6 +104,10 @@ def extract_prices(text: str):
             before = tagger.normalize(sent[: m.start()][-120:])
             after = tagger.normalize(sent[m.end(): m.end() + 40])
             kind = _kind(before, after, bool(per), currency)
+            if kind == "rent":  # warehouses named earlier in a long sentence
+                lead = tagger.normalize(sent[: m.start()])
+                if re.search(r"nha xuong|nha kho|kho xay san|dat cong nghiep", lead) and not _RETAIL_OFFICE.search(lead):
+                    kind = "industrial rent"
             v_lo, v_hi = round(lo * factor, 4), (round(hi * factor, 4) if hi else None)
             # sanity limits (million VND per m2 or per unit; USD per m2)
             if currency == "VND" and unit == "m2" and not per and not (0.05 <= v_lo <= 2000):

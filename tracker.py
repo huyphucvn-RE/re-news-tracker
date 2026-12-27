@@ -154,6 +154,8 @@ def db():
     v = con.execute("SELECT v FROM meta WHERE k='rates_rules'").fetchone()
     if not v or int(v[0]) < rates.RULES_VERSION:
         _rerates(con)
+    if not con.execute("SELECT 1 FROM meta WHERE k='fix_dec27'").fetchone():
+        _fix_dec27(con)
     return con
 
 
@@ -198,7 +200,8 @@ def _text(el, *names):
 
 def _strip_html(s):
     s = re.sub(r"<[^>]+>", " ", s or "")
-    return re.sub(r"\s+", " ", html.unescape(s)).strip()
+    s = html.unescape(html.unescape(s))  # some feeds (VietnamBiz) encode letters twice: "&amp;#244;" for "ô"
+    return re.sub(r"\s+", " ", s).strip()
 
 
 def _iso(date_str):
@@ -533,6 +536,61 @@ def _fix_price_decimals(con):
     con.commit()
 
 
+def _fix_dec27(con):
+    """One-off repair of stored rows (27 Dec 2026): headlines with letters encoded twice, deal and budget amounts in USD
+    stored 1,000 times too small, shop rents filed as industrial rent, and words mistaken for project or bridge names."""
+    bad = con.execute("SELECT id, title, summary FROM articles WHERE title LIKE '%&%;%' OR summary LIKE '%&%;%'").fetchall()
+    changed = set()
+    for r in bad:
+        title, summary = _strip_html(r["title"]), _strip_html(r["summary"])
+        if (title, summary) != (r["title"], r["summary"] or ""):
+            changed.add(r["id"])
+            con.execute("UPDATE articles SET title=?, summary=?, analyzed=CASE WHEN published>=? THEN 0 ELSE analyzed END WHERE id=?",
+                        (title, summary, _since(30), r["id"]))
+    con.commit()
+    if changed:  # the garbled words hid the province, topic and same-story links
+        _retag(con, changed)
+        leads = {r[0] for r in con.execute("SELECT DISTINCT dup_of FROM articles WHERE dup_of IS NOT NULL")}
+        for r in con.execute("SELECT id, title, published FROM articles WHERE official=0 AND dup_of IS NULL AND relevance<>'off' ORDER BY published, id").fetchall():
+            if r["id"] in changed and r["id"] not in leads:
+                dup = _find_dup(con, r["id"], r["title"], r["published"], earlier_only=True)
+                if dup:
+                    con.execute("UPDATE articles SET dup_of=? WHERE id=?", (dup, r["id"]))
+        con.commit()
+    for r in con.execute("SELECT id, kind, name, data, snippet FROM facts").fetchall():
+        d = json.loads(r["data"] or "{}")
+        usd = r"USD|đô la"
+        if r["kind"] == "deal" and re.search(usd + "|won", f"{d.get('value_text')} {r['snippet']}", re.I):
+            old = d.get("value_bn")
+            bn, t = trackers.money_bn(r["snippet"])
+            if not bn and re.search(usd, d.get("value_text") or "", re.I):  # the amount is past the end of the stored sentence
+                bn, t = trackers.money_bn(d["value_text"])
+            if bn != old:
+                d["value_bn"], d["value_text"] = bn, t
+                if d.get("price_m2_tr") is not None:
+                    d["price_m2_tr"] = round(bn / (d["area_ha"] * 10), 1) if bn and d.get("area_ha") else None
+                con.execute("UPDATE facts SET data=? WHERE id=?", (json.dumps(d, ensure_ascii=False), r["id"]))
+        elif r["kind"] == "infra" and re.search(usd, d.get("budget_text") or "", re.I):
+            d["budget_bn"], d["budget_text"] = trackers.money_bn(d["budget_text"])
+            con.execute("UPDATE facts SET data=? WHERE id=?", (json.dumps(d, ensure_ascii=False), r["id"]))
+        name = r["name"] or ""
+        if re.sub(r"^(?:KĐT|KDC|Chung cư) ", "", name) in trackers.NOT_A_NAME:
+            if r["kind"] == "project":
+                con.execute("DELETE FROM facts WHERE id=?", (r["id"],))
+            else:
+                con.execute("UPDATE facts SET name='' WHERE id=?", (r["id"],))
+        elif r["kind"] == "infra" and re.match(r"Cầu ", name) and re.search(r"(?:yêu|nhu|toàn) " + re.escape(name), r["snippet"], re.I) \
+                and not re.search(r"(?<!yêu )(?<!nhu )(?<!toàn )" + re.escape(name), r["snippet"], re.I):
+            con.execute("DELETE FROM facts WHERE id=?", (r["id"],))
+    for r in con.execute("SELECT id, value, currency, per, snippet FROM prices WHERE kind='industrial rent'").fetchall():
+        for p in insights.extract_prices(r["snippet"]):
+            if (p["value"], p["currency"], p["per"]) == (r["value"], r["currency"], r["per"]):
+                con.execute("UPDATE prices SET kind=? WHERE id=?", (p["kind"], r["id"]))
+                break
+    con.execute("INSERT OR REPLACE INTO meta VALUES ('fix_dec27', '1')")
+    con.commit()
+
+
 def _body(url):
     try:
         return insights.article_text(_get(url))
@@ -744,13 +802,15 @@ def _home_provinces(src):
     return [p] if isinstance(p, str) else list(p)
 
 
-def _retag(con):
+def _retag(con, only=None):
     cols = {r[1] for r in con.execute("PRAGMA table_info(articles)")}
     try:
         srcs = {x["name"]: x for x in load_sources()["sources"]}
     except Exception:
         srcs = {}
     for row in con.execute("SELECT * FROM articles").fetchall():
+        if only is not None and row["id"] not in only:
+            continue
         official = "official" in cols and row["official"]
         src = srcs.get(row["source"], {})
         t = tagger.tag(row["title"], row["summary"], row["url"], bool(src.get("re_section")), bool(official),
@@ -1286,6 +1346,17 @@ class Handler(BaseHTTPRequestHandler):
 
 
 SITE_DAYS = 60
+SITE_OFF_DAYS = 14  # off-topic articles are hidden by default; the phone page keeps only the recent ones, to load faster
+
+
+def _slim(rows, arts, fields=("title", "url", "source", "published", "developers", "official")):
+    """Leave out what the phone page can take from the article list itself (site-shim.js puts it back), and empty values."""
+    by_id = {a["id"]: a for a in arts}
+    out = []
+    for r in rows:
+        a = by_id.get(r["article_id"], {})
+        out.append({k: v for k, v in r.items() if v not in (None, "") and not (k in fields and k in a and a[k] == v)})
+    return out
 
 
 def build_site(out_dir=None):
@@ -1295,14 +1366,15 @@ def build_site(out_dir=None):
     since = datetime.fromtimestamp(time.time() - SITE_DAYS * 86400, timezone.utc).isoformat()
     con = db()
     cols = "id,url,title,summary,source,published,fetched,segments,signals,score,provinces,promo,official,relevance,dup_of,types,developers"
-    arts = [dict(r) for r in con.execute(f"SELECT {cols} FROM articles WHERE published>=? ORDER BY published DESC", (since,))]
+    arts = [dict(r) for r in con.execute(f"SELECT {cols} FROM articles WHERE published>=? AND (relevance<>'off' OR published>=?) "
+                                          "ORDER BY published DESC", (since, _since(SITE_OFF_DAYS)))]
     status = [dict(r) for r in con.execute("SELECT * FROM source_status ORDER BY name")]
     con.close()
     data = {"updated": datetime.now(timezone.utc).isoformat(), "articles": arts, "status": status,
-            "prices": get_prices(180)["prices"], "legal": get_legal(365)["legal"],
+            "prices": _slim(get_prices(180)["prices"], arts), "legal": get_legal(365)["legal"],
             "developers": get_developers(180), "digest": {"24": digest(24), "168": digest(168)},
             "popular": {"7": popular(7), "30": popular(30)}, "type_labels": tagger.TYPE_LABELS,
-            "trackers": get_trackers(365)["facts"], "rates": get_rates(365)["rates"], "land": get_land(),
+            "trackers": _slim(get_trackers(365)["facts"], arts), "rates": get_rates(365)["rates"], "land": get_land(),
             "sources": load_sources()["sources"], "regions": tagger.REGION,
             "keys": {"segments": list(tagger.SEGMENTS), "signals": list(tagger.SIGNALS) + ["legal_doc"]}}
     with open(os.path.join(out_dir, "data.json"), "w", encoding="utf-8") as f:
@@ -1389,7 +1461,10 @@ def merge_db(path, label):
             con.execute(f"INSERT INTO main.{table} (article_id,{','.join(tc)}) SELECT i.new_id,{','.join('t.' + c for c in tc)} "
                         f"FROM old.{table} t JOIN idmap i ON i.old_id=t.article_id WHERE i.added")
         con.execute("INSERT OR IGNORE INTO main.mostread SELECT * FROM old.mostread")
-        con.execute("DELETE FROM meta WHERE k IN ('rates_rules', 'price_decimals')")  # run these upgrades on the restored rows too
+        # a restored article may point to one that has since become a copy itself: point to the first report
+        con.execute("UPDATE articles SET dup_of=(SELECT l.dup_of FROM articles l WHERE l.id=articles.dup_of) "
+                    "WHERE dup_of IN (SELECT id FROM articles WHERE dup_of IS NOT NULL)")
+        con.execute("DELETE FROM meta WHERE k IN ('rates_rules', 'price_decimals', 'fix_dec27')")  # run these upgrades on the restored rows too
         con.execute("INSERT INTO meta VALUES (?,?)", ("merged_" + label, datetime.now(timezone.utc).isoformat()))
     con.close()
     print(f"  {label}: {added} articles restored")
