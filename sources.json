@@ -602,6 +602,14 @@
       "pattern": "https://tuoitre\\.vn/[a-z0-9-]+-\\d{15,}\\.htm",
       "checked": false,
       "enabled": true
+    },
+    {
+      "name": "Bảo vệ Công lý - Nhịp cầu công lý",
+      "type": "html",
+      "url": "https://baove.congly.vn/nhip-cau-cong-ly",
+      "pattern": "https://baove\\.congly\\.vn/[a-z0-9-]+-\\d{5,}\\.html",
+      "checked": true,
+      "enabled": true
     }
   ],
   "most_read": [
