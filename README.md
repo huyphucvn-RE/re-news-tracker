@@ -22,7 +22,7 @@ Needs Python 3.9 or later (python.org), nothing else to install. Unzip the folde
 **Tabs**
 - **Prices**: selling prices, rents, land prices, compensation and auction prices read from the full text of articles, by province and segment, with the evidence sentence and a median table. Export to Excel (CSV).
 - **Legal**: decrees, circulars, laws and provincial decisions on land prices, LURF/land rent, compensation, planning, housing and real estate business: document number, topics, effective date and the sentence that says what changes. 🆕 marks items new since your last visit.
-- **Developers**: a watchlist (tap to add/remove) with each developer's news grouped into launches, land & M&A, bonds & debt, inspections, results and approvals.
+- **Developers**: a drop-down of 156 developers (nationwide, North, Central, South, industrial parks, foreign) with search; tick the ones you follow, tap a name below the list to read only that one. Shows each developer's news grouped into launches, land & M&A, bonds & debt, inspections, results and approvals.
 - **Daily report pop-up**: the first time you open the app each day, a short report pops up: your keyword alerts, top stories by region, new items on the trackers, legal documents, prices and your developers. Reopen it any time with **📰 Today**.
 - **Trackers** (read by rules from headlines and article text; every figure shows the sentence it came from, so treat figures as leads to check):
   - *Projects*: one card per named project with stages seen (investment policy, 1/2000, 1/500, land allocation, permit, groundbreaking, launch, handover, inspection), size, units, developer and a news timeline.

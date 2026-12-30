@@ -198,15 +198,9 @@ def organisations(sentence):
         name = cap_phrase(norm_sent, m.end(), 9, allow_lower=True)
         if name and name.split(" ")[0][0].isupper():
             out.append((m.group(1)[0].upper() + m.group(1)[1:] + " " + name, m.start()))
-    low = tagger.normalize(norm_sent)
-    for dev, words in insights.DEVELOPERS.items():
-        for w in words:
-            mm = re.search(r"(?<![a-z0-9])" + re.escape(w.strip()) + r"(?![a-z0-9])", low)
-            if mm:
-                pos = max(0, mm.start() - 1)
-                if not any(abs(p - pos) < 40 for _, p in out):
-                    out.append((dev, pos))
-                break
+    for dev, pos in insights.developer_positions(norm_sent):
+        if not any(abs(p - pos) < 40 for _, p in out):
+            out.append((dev, pos))
     # English: capitalised names before Corp/Group/Holdings/Land/Capital/Partners
     for m in re.finditer(r"((?:[A-Z][\w&.-]+\s){0,3}(?:Corp|Corporation|Group|Holdings|Land|Capital|Partners|Investment|JSC|Ltd)\.?)", norm_sent):
         if not any(abs(p - m.start()) < 30 for _, p in out):
