@@ -143,6 +143,7 @@ def db():
         con.commit()
         _retag(con)
         _dedupe_all(con)
+    _redevelop(con)
     if not con.execute("SELECT 1 FROM meta WHERE k='fix_short_tz'").fetchone():
         _fix_short_tz(con)
     if not con.execute("SELECT 1 FROM meta WHERE k='official_boost'").fetchone():  # v1.11: official sources rank first
@@ -477,6 +478,32 @@ def load_watchlist():
 def save_watchlist(names):
     with open(WATCHLIST_PATH, "w", encoding="utf-8") as f:
         json.dump({"developers": names}, f, ensure_ascii=False, indent=2)
+
+
+def _redevelop(con):
+    """Look for the current list of developers in the stored headlines and summaries. Runs once per version of the list,
+    and once more after older history is merged in."""
+    merges = con.execute("SELECT COUNT(*) FROM meta WHERE k LIKE 'merged_%'").fetchone()[0]
+    done = f"{insights.DEVELOPER_RULES}.{merges}"
+    v = con.execute("SELECT v FROM meta WHERE k='dev_rules'").fetchone()
+    if v and v[0] == done:
+        return
+    recent = _since(30)
+    for r in con.execute("SELECT id,title,summary,published,developers,types FROM articles WHERE relevance<>'off' OR official=1").fetchall():
+        found = insights.developers(r["title"], r["summary"] or "")
+        old = [d for d in (r["developers"] or "").split(",") if d and d not in found]
+        # a name found earlier in the full text stays, unless the old rule mixed it up with ordinary words:
+        # those recent articles are read again
+        keep = [d for d in old if d in insights.DEVELOPERS and d not in insights.DEVELOPERS_RECHECK]
+        reread = len(keep) < len(old) and r["published"] >= recent
+        devs = ",".join(found + keep)
+        if devs != (r["developers"] or "") or reread:
+            types = set(filter(None, (r["types"] or "").split(",")))
+            types = types | {"developers"} if devs else types
+            con.execute("UPDATE articles SET developers=?, types=?, analyzed=CASE WHEN ? THEN 0 ELSE analyzed END WHERE id=?",
+                        (devs, ",".join(sorted(types)), reread, r["id"]))
+    con.execute("INSERT OR REPLACE INTO meta VALUES ('dev_rules', ?)", (done,))
+    con.commit()
 
 
 def _save_facts(con, article_id, facts):
@@ -1055,7 +1082,8 @@ def get_developers(days=180):
         "SELECT id,title,url,source,published,developers,events,provinces,score,promo FROM articles "
         "WHERE developers<>'' AND dup_of IS NULL AND published>=? ORDER BY published DESC", (_since(days),))]
     con.close()
-    return {"articles": rows, "watchlist": load_watchlist(), "all": list(insights.DEVELOPERS)}
+    return {"articles": rows, "watchlist": load_watchlist(), "all": list(insights.DEVELOPERS),
+            "groups": {g: list(d) for g, d in insights.DEVELOPER_GROUPS.items()}, "default": insights.DEFAULT_WATCHLIST}
 
 
 def get_trackers(days=365):

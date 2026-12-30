@@ -51,6 +51,17 @@ table{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:8px}td,th{
 #tabs{display:flex;gap:4px;margin:0 0 10px;overflow-x:auto}
 #tabs button{border:none;background:none;padding:6px 10px;border-radius:6px;font-weight:600;color:var(--mute);white-space:nowrap}
 #tabs button.on{background:var(--ink);color:var(--card)}
+.dd{position:relative;max-width:560px}
+.ddBtn{display:flex;justify-content:space-between;gap:10px;width:100%;min-height:40px;align-items:center;font-weight:600;text-align:left}
+.ddPanel{position:absolute;left:0;right:0;top:calc(100% + 4px);z-index:1;background:var(--card);border:1px solid var(--line);border-radius:8px;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.ddTop{padding:8px;border-bottom:1px solid var(--line)}.ddTop input{width:100%;min-width:0;box-sizing:border-box}
+.ddActs{display:flex;gap:6px;margin-top:8px}.ddActs .primary{margin-left:auto}
+.ddList{max-height:min(52vh,420px);overflow-y:auto;overscroll-behavior:contain;padding-bottom:6px}
+.ddHead{position:sticky;top:0;background:var(--card);color:var(--mute);font-size:12px;font-weight:700;padding:8px 12px 4px}
+.ddItem{display:flex;align-items:center;gap:10px;min-height:36px;padding:0 12px;cursor:pointer}.ddItem:hover{background:var(--sig)}
+.ddItem input{width:18px;height:18px;margin:0;flex:none}.ddItem .n{margin-left:auto;color:var(--mute);font-size:12.5px}
+.ddItem[hidden],.ddGroup[hidden],.ddPanel[hidden]{display:none}
+#devPicked .chip{color:var(--ink)}#devPicked .chip.on{color:var(--card)}
 .card{background:var(--card);border:1px solid var(--line);border-radius:8px;padding:10px 12px;margin-bottom:10px;overflow-x:auto}
 .card a{color:var(--ink)}
 .ptable td{font-size:13px}
@@ -91,6 +102,7 @@ table{border-collapse:collapse;width:100%;font-size:12.5px;margin-top:8px}td,th{
   #filters select{flex:1 1 46%;min-width:0}
   .chips{flex-wrap:nowrap;overflow-x:auto;padding-bottom:4px;-webkit-overflow-scrolling:touch}
   .chip{white-space:nowrap}
+  #devPicked .chip{font-size:14px;min-height:36px}.ddItem{min-height:44px}
   .art{padding:10px}
   .cfRow select{flex:1 1 44%;min-width:0}
   .art a.t{font-size:16px;line-height:1.35}

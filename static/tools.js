@@ -83,27 +83,80 @@
 
   // ---------------------------------------------------------------- Developers
   let D = null;
+  let devOpen = false, devQ = "", devOnly = "";
+  const plain = (s) => String(s || "").toLowerCase().replace(/đ/g, "d").normalize("NFD").replace(/[\u0300-\u036f]/g, "");
+  const devNames = (a) => (a.developers || "").split(",").filter(Boolean);
+
   async function developers(el) {
     D = D || (await get("/api/developers?days=180"));
-    let wl = store.get("watchlist", null) || D.watchlist;
-    const count = (n) => D.articles.filter((a) => (a.developers || "").split(",").includes(n)).length;
-    const section = (n) => {
-      const arts = D.articles.filter((a) => (a.developers || "").split(",").includes(n));
-      const byEv = {};
-      arts.forEach((a) => ((a.events || "Other news").split(",").filter(Boolean).length ? (a.events || "").split(",") : ["Other news"]).forEach((e) => (byEv[e] = byEv[e] || []).push(a)));
+    const groups = D.groups || { Developers: D.all };
+    const n180 = {};
+    D.articles.forEach((a) => devNames(a).forEach((n) => (n180[n] = (n180[n] || 0) + 1)));
+    const count = (n) => n180[n] || 0;
+    let wl = (store.get("watchlist", null) || D.watchlist).filter((n) => D.all.includes(n));
+    if (!wl.includes(devOnly)) devOnly = "";
+
+    el.innerHTML = `<p class="meta">Open the list and tick the developers you follow. News is grouped into launches, land & M&A, bonds & debt, inspections, results and approvals.</p>
+      <div class="dd" id="devDD">
+        <button type="button" class="ddBtn" id="devBtn" aria-expanded="false" aria-controls="devPanel"><span></span><span aria-hidden="true">▾</span></button>
+        <div class="ddPanel" id="devPanel" hidden>
+          <div class="ddTop"><input type="search" id="devQ" placeholder="Find a developer (accents optional)" aria-label="Find a developer" autocomplete="off" value="${esc(devQ)}">
+            <div class="ddActs"><button type="button" id="devReset">Reset to default</button><button type="button" id="devClear">Clear all</button><button type="button" class="primary" id="devDone">Done</button></div></div>
+          <div class="ddList" id="devList">${Object.entries(groups).map(([g, names]) => `<div class="ddGroup" role="group" aria-label="${esc(g)}"><div class="ddHead">${esc(g)}</div>
+            ${[...names].sort((x, y) => count(y) - count(x) || x.localeCompare(y, "vi")).map((n) => `<label class="ddItem" data-k="${esc(plain(n))}"><input type="checkbox" value="${esc(n)}"><span>${esc(n)}</span><span class="n">${count(n)}</span></label>`).join("")}</div>`).join("")}
+            <div class="meta" id="devNone" hidden style="padding:8px 12px">No developer with that name in the list.</div></div>
+        </div>
+      </div>
+      <div class="chips" id="devPicked"></div>
+      <div id="devNews" style="margin-top:10px"></div>`;
+
+    const card = (n) => {
+      const arts = D.articles.filter((a) => devNames(a).includes(n)), byEv = {};
+      arts.forEach((a) => ((a.events || "").split(",").filter(Boolean).length ? a.events.split(",") : ["Other news"]).forEach((e) => (byEv[e] = byEv[e] || []).push(a)));
       return `<div class="card"><h3 style="margin:0 0 6px">${esc(n)} <span class="meta">${arts.length} articles, 180 days</span></h3>
-        ${arts.length ? Object.entries(byEv).map(([e, list]) => `<div style="margin:6px 0"><b class="meta">${esc(e)}</b>${list.slice(0, 8).map((a) =>
-          `<div style="margin:3px 0 3px 8px">• <a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.title)}</a> <span class="meta">${esc(a.source)} · ${day(a.published)}${a.promo ? " · promotional?" : ""}</span></div>`).join("")}</div>`).join("") : '<div class="meta">No news yet.</div>'}</div>`;
+        ${Object.entries(byEv).map(([e, list]) => `<div style="margin:6px 0"><b class="meta">${esc(e)}</b>${list.slice(0, devOnly ? 40 : 8).map((a) =>
+          `<div style="margin:3px 0 3px 8px">• <a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.title)}</a> <span class="meta">${esc(a.source)} · ${day(a.published)}${a.promo ? " · promotional?" : ""}</span></div>`).join("")}</div>`).join("")}</div>`;
     };
-    el.innerHTML = `<p class="meta">Your watchlist (tap to add or remove). News is grouped into launches, land & M&A, bonds & debt, inspections, results and approvals.</p>
-      <div class="chips">${D.all.map((n) => `<span class="chip ${wl.includes(n) ? "on" : ""}" data-n="${esc(n)}">${esc(n)}<span class="n">${count(n)}</span></span>`).join("")}</div>
-      ${wl.map(section).join("")}`;
-    el.querySelectorAll(".chip[data-n]").forEach((c) => (c.onclick = async () => {
-      const n = c.dataset.n; wl = wl.includes(n) ? wl.filter((x) => x !== n) : wl.concat([n]);
-      store.set("watchlist", wl);
+    const draw = () => {
+      $("devBtn").firstElementChild.textContent = wl.length ? `Developers you follow: ${wl.length} of ${D.all.length}` : `Choose developers (${D.all.length} in the list)`;
+      el.querySelectorAll("#devList input").forEach((c) => (c.checked = wl.includes(c.value)));
+      $("devPicked").innerHTML = wl.length > 1 ? [""].concat(wl).map((n) => `<button type="button" class="chip ${n === devOnly ? "on" : ""}" aria-pressed="${n === devOnly}" data-n="${esc(n)}">${n ? esc(n) + `<span class="n">${count(n)}</span>` : "All"}</button>`).join("") : "";
+      $("devPicked").querySelectorAll("button").forEach((c) => (c.onclick = () => { devOnly = c.dataset.n; draw(); }));
+      const show = devOnly ? [devOnly] : wl, quiet = show.filter((n) => !count(n));
+      $("devNews").innerHTML = (wl.length ? show.filter(count).map(card).join("") : '<div class="empty">Pick at least one developer from the list above.</div>')
+        + (quiet.length ? `<div class="card meta">No news in the last 180 days: ${quiet.map(esc).join(", ")}.</div>` : "");
+    };
+    const save = async (next) => {
+      wl = next; if (!wl.includes(devOnly)) devOnly = "";
+      store.set("watchlist", wl); draw();
       try { await fetch("/api/watchlist", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify({ developers: wl }) }); } catch (e) {}
-      developers(el);
-    }));
+    };
+    const filter = () => {
+      devQ = $("devQ").value;
+      const q = plain(devQ).trim(); let any = false;
+      el.querySelectorAll(".ddGroup").forEach((g) => {
+        let hit = false;
+        g.querySelectorAll(".ddItem").forEach((i) => { const ok = i.dataset.k.includes(q); i.hidden = !ok; hit = hit || ok; });
+        g.hidden = !hit; any = any || hit;
+      });
+      $("devNone").hidden = any;
+    };
+    const open = (yes) => {
+      devOpen = yes; $("devPanel").hidden = !yes; $("devBtn").setAttribute("aria-expanded", yes);
+      if (!yes && devQ) { $("devQ").value = ""; filter(); }
+    };
+    $("devBtn").onclick = () => { open(!devOpen); if (devOpen && matchMedia("(hover:hover)").matches) $("devQ").focus(); };
+    $("devDone").onclick = () => { open(false); $("devBtn").focus(); };
+    $("devQ").oninput = filter;
+    $("devDD").onkeydown = (e) => { if (e.key === "Escape") { open(false); $("devBtn").focus(); } };
+    el.querySelectorAll("#devList input").forEach((c) => (c.onchange = () => save(c.checked ? wl.concat([c.value]) : wl.filter((x) => x !== c.value))));
+    $("devReset").onclick = () => save([...(D.default || D.watchlist)]);
+    $("devClear").onclick = () => save([]);
+    open(false); draw();
+    if (!developers.outside) {
+      developers.outside = true;
+      document.addEventListener("pointerdown", (e) => { const p = $("devPanel"); if (p && !p.hidden && !$("devDD").contains(e.target)) $("devDone").click(); });
+    }
   }
 
   // ---------------------------------------------------------------- Digest
@@ -182,7 +235,7 @@
       <div class="row">
         <select id="tProv">${opt(provs, rp.province, "Any province")}</select>
         <select id="tType"><option value="">Any news type</option>${Object.entries(st.type_labels || {}).map(([k, v]) => `<option value="${k}" ${k === rp.type ? "selected" : ""}>${esc(v)}</option>`).join("")}</select>
-        <select id="tDev">${opt(D.all, rp.dev, "Any developer")}</select>
+        <select id="tDev"><option value="">Any developer</option>${Object.entries(D.groups || { Developers: D.all }).map(([g, names]) => `<optgroup label="${esc(g)}">${names.map((n) => `<option ${n === rp.dev ? "selected" : ""}>${esc(n)}</option>`).join("")}</optgroup>`).join("")}</select>
         <input id="tQ" type="search" placeholder="Keyword, e.g. Long Thành, metro, Thủ Thiêm" value="${esc(rp.q)}" style="flex:1;min-width:180px">
         <select id="tDays">${[[30, "30 days"], [90, "90 days"], [180, "180 days"]].map(([v, l]) => `<option value="${v}" ${v === rp.rdays ? "selected" : ""}>${l}</option>`).join("")}</select>
         <button class="primary" id="tGo">Build report</button>

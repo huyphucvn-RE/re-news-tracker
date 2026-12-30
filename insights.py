@@ -7,6 +7,7 @@
 """
 import html
 import re
+import unicodedata
 
 import tagger
 
@@ -180,50 +181,214 @@ def legal_info(title: str, text: str, official: bool):
 
 
 # ------------------------------------------------------------------ developers
-DEVELOPERS = {
-    "Vinhomes / Vingroup": ["vinhomes", "vingroup", "vin group"],
-    "Masterise": ["masterise", "masteri"],
-    "Nam Long": ["nam long", "nlg"],
-    "Khang Điền": ["khang dien", "kdh"],
-    "Novaland": ["novaland", "nvl"],
-    "Đất Xanh": ["dat xanh", "dxg", "dat xanh group"],
-    "Phát Đạt": ["phat dat", "pdr"],
-    "Sun Group": ["sun group", "sungroup", "sun property"],
-    "Ecopark": ["ecopark"],
-    "Gamuda Land": ["gamuda"],
-    "CapitaLand": ["capitaland"],
-    "Keppel": ["keppel"],
-    "Frasers": ["frasers"],
-    "Mapletree": ["mapletree"],
-    "Kinh Bắc (KBC)": ["kinh bac", "kbc"],
-    "Becamex": ["becamex"],
-    "Sonadezi": ["sonadezi"],
-    "IDICO": ["idico"],
-    "Viglacera": ["viglacera"],
-    "Him Lam": ["him lam"],
-    "Hưng Thịnh": ["hung thinh"],
-    "Văn Phú": ["van phu"],
-    "Hà Đô": ["ha do group", "tap doan ha do", "hdg"],
-    "Taseco": ["taseco"],
-    "Cen Land": ["cen land", "cenland"],
-    "DIC Corp": ["dic corp", "dig "],
-    "BIM Group / BIM Land": ["bim group", "bim land"],
-    "An Gia": ["an gia"],
-    "Hải Phát": ["hai phat"],
-    "Văn Thịnh Phát": ["van thinh phat"],
-    "TTC Land": ["ttc land"],
-    "Nhà Khang Điền": ["nha khang dien"],
-    "Sumitomo": ["sumitomo"],
-    "Hanoi Corporation": ["hanoi corporation"],
-    "Đèo Cả": ["deo ca"],
-    "Hòa Phát (real estate)": ["hoa phat"],
-    "Lotte": ["lotte"],
-    "Mitsubishi": ["mitsubishi estate", "mitsubishi corporation"],
-    "Hanwha": ["hanwha"],
-    "Gamuda": ["gamuda"],
+# name -> words that identify it, grouped as shown in the Developers drop-down. A word in small letters is matched
+# without accents ("khang dien"). A word with capitals is matched exactly as written (or all in capitals), for names
+# that are also ordinary words: "dự án giá rẻ" without accents reads "an gia", and "dig" is an English word.
+# Keep a name unchanged once published: saved watchlists refer to it. Raise DEVELOPER_RULES after changing the list.
+DEVELOPER_RULES = 1
+DEVELOPER_GROUPS = {
+    "Nationwide": {
+        "Vinhomes / Vingroup": ["vinhomes", "vingroup", "vin group"],
+        "Masterise": ["masterise", "masteri"],
+        "Sun Group": ["sun group", "sungroup", "sun property", "sun hospitality group"],
+        "Novaland": ["novaland", "nvl"],
+        "Nam Long": ["nam long", "nlg"],
+        "Khang Điền": ["khang dien", "kdh"],
+        "Đất Xanh": ["Đất Xanh", "DXG", "DXS", "datxanh", "dat xanh group", "dat xanh services"],
+        "Phát Đạt": ["Phát Đạt", "PDR", "phat dat real estate", "phat dat corp"],
+        "Hưng Thịnh": ["Hưng Thịnh", "hung thinh corp", "hung thinh land"],
+        "Ecopark": ["ecopark"],
+        "Him Lam": ["him lam"],
+        "FLC": ["FLC"],
+        "T&T Group": ["t&t group", "t&t land", "t&t homes", "t&t city", "Tập đoàn T&T"],
+        "Sunshine Group": ["sunshine group", "sunshine homes", "Tập đoàn Sunshine"],
+        "MIK Group": ["mik group", "mikgroup"],
+        "ROX Group / TNR": ["rox group", "tnr holdings", "tng holdings", "Tập đoàn ROX"],
+        "Cen Land": ["cen land", "cenland"],
+        "Khải Hoàn Land": ["khai hoan land"],
+        "Flamingo": ["flamingo holding", "flamingo holdings", "flamingo group", "Tập đoàn Flamingo", "liên danh Flamingo", "flamingo dai lai", "flamingo cat ba"],
+        "Mường Thanh": ["Mường Thanh", "muong thanh group"],
+        "Everland": ["everland"],
+        "Sovico": ["sovico"],
+        "GELEX": ["gelex"],
+        "Viglacera": ["viglacera"],
+        "Hòa Phát (real estate)": ["hoa phat"],
+        "Đèo Cả": ["deo ca"],
+        "Danko": ["danko group", "Tập đoàn Danko", "danko city"],
+    },
+    "North": {
+        "BIM Group / BIM Land": ["bim group", "bim land"],
+        "Văn Phú": ["Văn Phú", "van phu - invest", "van phu invest", "van phu real estate"],
+        "Hà Đô": ["ha do group", "tap doan ha do", "HDG"],
+        "Hải Phát": ["Hải Phát", "HPX", "hai phat invest", "hai phat land"],
+        "Taseco": ["taseco", "tasecoland"],
+        "CEO Group": ["ceo group", "c.e.o group", "Tập đoàn CEO", "Tập đoàn C.E.O"],
+        "BRG Group": ["BRG"],
+        "Geleximco": ["geleximco"],
+        "Hateco": ["hateco"],
+        "HUD": ["Tổng công ty HUD", "Tập đoàn HUD", "phát triển nhà và đô thị (HUD)", "HUD Sơn Tây"],
+        "UDIC": ["UDIC"],
+        "Handico": ["handico"],
+        "Vinaconex": ["vinaconex"],
+        "SJ Group (Sudico)": ["sj group", "sudico"],
+        "Capital House": ["capital house"],
+        "Tân Hoàng Minh": ["tan hoang minh"],
+        "Tân Á Đại Thành / Meyland": ["tan a dai thanh", "meyland"],
+        "Nam Cường": ["Tập đoàn Nam Cường", "nam cuong group"],
+        "Lã Vọng": ["Tập đoàn Lã Vọng", "la vong group"],
+        "BV Land / BV Group": ["bv land", "bv group", "Bách Việt Group"],
+        "Hoàng Huy (TCH)": ["Hoàng Huy", "TCH"],
+        "Doji Land": ["doji land", "dojiland", "Tập đoàn DOJI"],
+        "Bitexco": ["bitexco"],
+        "Ciputra": ["ciputra"],
+        "Xuân Thiện": ["Xuân Thiện"],
+        "Xuân Trường": ["Doanh nghiệp Xuân Trường", "Doanh nghiệp xây dựng Xuân Trường", "Tập đoàn Xuân Trường", "“ăn chay” Xuân Trường", "\"ăn chay\" Xuân Trường"],
+        "Phúc Sơn": ["Tập đoàn Phúc Sơn", "phuc son group"],
+        "Vạn Xuân Group": ["van xuan group"],
+        "Dabaco": ["dabaco"],
+        "Alphanam": ["alphanam"],
+        "Eco Holdings": ["eco holdings"],
+        "ParkCity": ["parkcity"],
+        "Hanoi Corporation": ["hanoi corporation"],
+    },
+    "Central": {
+        "Trung Nam (Trungnam Group)": ["trungnam", "trung nam group", "Tập đoàn Trung Nam", "Trung Nam Đạo Long"],
+        "Trung Thủy": ["Tập đoàn Trung Thủy", "Trung Thủy Group", "trung thuy group", "của Trung Thủy"],
+        "Crystal Bay": ["crystal bay"],
+        "Hoàn Cầu Nha Trang": ["hoan cau nha trang"],
+        "CNT Group": ["cnt group"],
+        "Sun Frontier": ["sun frontier"],
+        "Sơn Hải": ["Tập đoàn Sơn Hải", "son hai group"],
+        "Trường Thịnh": ["Tập đoàn Trường Thịnh", "truong thinh group"],
+        "Regal Group (Đất Xanh Miền Trung)": ["regal group", "Đất Xanh Miền Trung"],
+    },
+    "South": {
+        "Phú Mỹ Hưng": ["phu my hung"],
+        "An Gia": ["An Gia", "AGG"],
+        "Gamuda Land": ["gamuda"],
+        "KN Holdings": ["kn holdings", "kn cam ranh"],
+        "Kim Oanh Group": ["kim oanh group", "Địa ốc Kim Oanh", "Tập đoàn Kim Oanh"],
+        "SonKim Land": ["sonkim", "son kim land"],
+        "Bcons": ["bcons"],
+        "Đại Quang Minh / THACO": ["dai quang minh", "thaco", "Tập đoàn Trường Hải"],
+        "Vạn Thịnh Phát": ["van thinh phat"],
+        "DIC Corp": ["dic corp", "dic group", "DIG"],
+        "Hodeco": ["hodeco"],
+        "TTC Land": ["ttc land"],
+        "Hưng Lộc Phát": ["hung loc phat"],
+        "Kiến Á": ["Kiến Á", "kien a group"],
+        "Van Phuc Group (Vạn Phúc City)": ["van phuc group", "van phuc city", "Tập đoàn Vạn Phúc"],
+        "Phú Long": ["Địa ốc Phú Long", "Công ty Phú Long", "phu long real estate", "cùng Phú Long"],
+        "Tiến Phước": ["Tiến Phước", "tien phuoc group"],
+        "Trần Anh Group": ["tran anh group", "Tập đoàn Trần Anh"],
+        "Thắng Lợi Group": ["thang loi group", "thang loi homes", "Tập đoàn Thắng Lợi"],
+        "Cát Tường Group": ["cat tuong group", "Tập đoàn Cát Tường"],
+        "LDG": ["ldg group", "ldg investment", "LDG"],
+        "Quốc Cường Gia Lai": ["quoc cuong gia lai", "QCG"],
+        "Hoàng Anh Gia Lai": ["hoang anh gia lai", "HAGL"],
+        "Hoàng Quân": ["Địa ốc Hoàng Quân", "Tập đoàn Hoàng Quân", "Novaland, Hoàng Quân", "hoang quan group", "HQC"],
+        "Lê Thành (social housing)": ["Địa ốc Lê Thành", "Tập đoàn Lê Thành", "Công ty Lê Thành"],
+        "Phú Đông Group": ["phu dong group", "Tập đoàn Phú Đông", "Địa ốc Phú Đông"],
+        "Danh Khôi": ["danh khoi"],
+        "C-Holdings": ["c-holdings"],
+        "OBC Holdings": ["obc holdings"],
+        "Thủ Đức House": ["thu duc house", "thuduc house"],
+        "Fideco": ["fideco"],
+        "CII": ["CII"],
+        "Alpha King": ["alpha king"],
+        "Refico": ["refico"],
+        "Thái Nam Land": ["thai nam land"],
+        "Free Land": ["Free Land", "FreeLand"],
+        "SAM Holdings": ["sam holdings"],
+    },
+    "Industrial parks": {
+        "Kinh Bắc (KBC)": ["Kinh Bắc", "KBC", "kinh bac city"],
+        "Becamex": ["becamex"],
+        "VSIP": ["vsip"],
+        "Sonadezi": ["sonadezi"],
+        "IDICO": ["idico"],
+        "Amata": ["amata"],
+        "DEEP C": ["DEEP C", "Deep C"],
+        "Long Hậu": ["KCN Long Hậu", "khu công nghiệp Long Hậu", "Công ty Long Hậu", "Long Hậu (LHG)", "LHG", "Long Hậu khởi công"],
+        "Tân Tạo (ITA)": ["Tập đoàn Tân Tạo", "KCN Tân Tạo", "Đầu tư và Công nghiệp Tân Tạo", "ITACO", "Itaco"],
+        "Saigontel": ["saigontel", "SGT"],
+        "Sài Gòn VRG": ["sai gon vrg", "saigon vrg", "SIP Group"],
+        "Nam Tân Uyên": ["nam tan uyen"],
+        "Tín Nghĩa": ["Tổng công ty Tín Nghĩa", "Nhóm Tín Nghĩa", "tin nghia corp"],
+        "Phước Hòa (PHR)": ["Cao su Phước Hòa", "PHR"],
+        "BW Industrial": ["bw industrial"],
+        "WHA": ["WHA"],
+        "SLP / GLP": ["SLP", "GLP"],
+        "Core5": ["core5"],
+        "Mapletree": ["mapletree"],
+        "Frasers": ["frasers"],
+        "Hoàng Thịnh Đạt": ["hoang thinh dat"],
+        "Shinec (Nam Cầu Kiền)": ["shinec", "Nam Cầu Kiền"],
+        "Gaw NP Industrial": ["gaw np"],
+        "KTG Industrial": ["ktg industrial"],
+    },
+    "Foreign": {
+        "CapitaLand": ["capitaland"],
+        "Keppel": ["keppel"],
+        "Lotte": ["lotte"],
+        "Sumitomo": ["sumitomo"],
+        "Mitsubishi": ["mitsubishi estate", "mitsubishi corporation"],
+        "Nomura Real Estate": ["nomura real estate"],
+        "Hanwha": ["hanwha"],
+        "Hongkong Land": ["hongkong land", "hong kong land"],
+        "UOA": ["UOA"],
+        "UOL": ["UOL"],
+        "SP Setia": ["sp setia", "ecolakes my phuoc"],
+        "Daewoo E&C": ["daewoo e&c", "THT Development"],
+        "GS E&C": ["gs e&c"],
+        "Tokyu": ["tokyu"],
+        "Mitsui Fudosan": ["mitsui fudosan"],
+        "Daiwa House": ["daiwa house"],
+        "Hankyu Hanshin": ["hankyu hanshin"],
+        "Kajima": ["kajima"],
+        "Creed Group": ["creed group"],
+        "Kusto": ["kusto"],
+        "Berjaya": ["berjaya"],
+        "City Developments (CDL)": ["city developments limited", "CDL"],
+        "AEON Mall": ["aeon mall", "aeonmall"],
+        "Central Retail": ["central retail"],
+        "Trump Organization": ["trump organization", "trump tower", "trump international", "thap trump", "san golf trump"],
+        "Warburg Pincus": ["warburg pincus"],
+    },
 }
-DEVELOPERS.pop("Gamuda")  # covered by Gamuda Land
-DEVELOPERS.pop("Nhà Khang Điền")  # covered by Khang Điền
+DEVELOPERS = {name: words for group in DEVELOPER_GROUPS.values() for name, words in group.items()}
+# matched too loosely before December 2026 (see _redevelop in tracker.py)
+DEVELOPERS_RECHECK = {"An Gia", "Đất Xanh", "Phát Đạt", "Hưng Thịnh", "Văn Phú", "Hải Phát", "DIC Corp", "Kinh Bắc (KBC)"}
+# places and other companies whose name contains a developer's name
+_NOT_A_DEVELOPER = re.compile(r"(?:[Pp]hường|[Xx]ã|[Tt]hôn|[Đđ]ường|[Hh]uyện|[Tt]rấn) (?:Văn Phú|An Gia|Hưng Thịnh|Hải Phát|Kinh Bắc|Phát Đạt|Kiến Á|Xuân Thiện)"
+                              r"|Hưng Thịnh Phát|[Vv]ùng Kinh Bắc|Văn Phú Quốc|WHA(?= ?[-–] ?World)")
+
+
+def _dev_rule(words):
+    exact = [x for w in words if w != w.lower() for x in (w, w.upper())]
+    plain = [w for w in words if w == w.lower()]
+    rx = lambda ws, edge: re.compile(rf"(?<![{edge}])(?:" + "|".join(map(re.escape, ws)) + rf")(?![{edge}])") if ws else None
+    return exact, rx(exact, r"\wÀ-ỹ"), plain, rx(plain, "a-z0-9")
+
+
+_DEV_RULES = {name: _dev_rule(words) for name, words in DEVELOPERS.items()}
+
+
+def developer_positions(text: str):
+    """(name, position) of every known developer named in the text."""
+    text = _NOT_A_DEVELOPER.sub(lambda m: " " * len(m.group()), unicodedata.normalize("NFC", text or ""))
+    norm = tagger.normalize(text)  # one space longer at the start
+    out = []
+    for name, (exact, exact_rx, plain, plain_rx) in _DEV_RULES.items():  # the "in" tests are only there for speed
+        m = any(w in text for w in exact) and exact_rx.search(text)
+        if m:
+            out.append((name, m.start()))
+            continue
+        m = any(w in norm for w in plain) and plain_rx.search(norm)
+        if m:
+            out.append((name, max(0, m.start() - 1)))
+    return out
+
 
 DEFAULT_WATCHLIST = ["Vinhomes / Vingroup", "Masterise", "Nam Long", "Khang Điền", "Novaland", "Sun Group",
                      "Gamuda Land", "CapitaLand", "Keppel", "Ecopark", "Kinh Bắc (KBC)", "Becamex", "Đất Xanh"]
@@ -239,9 +404,7 @@ EVENTS = {
 
 
 def developers(title: str, text: str):
-    norm = tagger.normalize(f"{title} {text or ''}")
-    return [name for name, words in DEVELOPERS.items()
-            if any(re.search(r"(?<![a-z0-9])" + re.escape(w.strip()) + r"(?![a-z0-9])", norm) for w in words)]
+    return [name for name, _ in developer_positions(f"{title}\n{text or ''}")]
 
 
 def developer_events(title: str, summary: str):
