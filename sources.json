@@ -374,7 +374,7 @@
       "name": "Đà Nẵng - Cổng thông tin",
       "type": "html",
       "url": "https://danang.gov.vn/vi/trang-chu",
-      "pattern": "https://danang\\.gov\\.vn/vi/web/dng/-/[^/]+",
+      "pattern": "https://danang\\.gov\\.vn/(?:vi/)?web/dng/(?:trang-chu/)?-/[^/]+",
       "official": true,
       "province": "Da Nang",
       "checked": true,

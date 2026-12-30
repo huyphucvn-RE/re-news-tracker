@@ -53,6 +53,8 @@
       .concat(rows.map((p) => [p.published.slice(0, 10), p.province, p.segment, p.kind, p.value, p.value_high || "", p.label, p.source, p.title, p.snippet, p.url])));
   }
 
+  window.allPrices = prices;  // shown inside the Prices tab by inputs.js
+
   // ---------------------------------------------------------------- Legal
   let L = null, lf = { topic: "", official: false };
   async function legal(el) {
@@ -120,6 +122,7 @@
       ${block("Nationwide market & policy", g.national)}
       ${block("Legal documents", g.legal, (x) => `<li><b>${esc(x.doc_type)} ${esc(x.doc_no)}</b> <a href="${esc(x.url)}" target="_blank" rel="noopener">${esc(x.title)}</a>${x.effective ? ` <span class="meta">effective ${esc(x.effective)}</span>` : ""}</li>`)}
       ${block("Prices reported", g.prices, (p) => `<li><b>${fmt(p.value)}${p.value_high ? "–" + fmt(p.value_high) : ""} ${esc(p.label)}</b> ${esc(p.kind)}${p.province ? ", " + esc(p.province) : ""}: <a href="${esc(p.url)}" target="_blank" rel="noopener">${esc(p.title)}</a></li>`)}
+      ${g.rate_moves && g.rate_moves.length ? block("Bank rates that moved by 0.5 points or more", g.rate_moves, (r) => `<li><b>${esc(r.bank)}</b> ${esc(r.kind)}${r.term ? " " + esc(r.term) + " months" : ""}: ${fmt(r.was)}% to <b>${fmt(r.rate)}%</b> a year <a href="${esc(r.url)}" target="_blank" rel="noopener">${esc(r.title)}</a></li>`) : ""}
       ${block("Your developers", g.developers, (a) => `<li><b>${esc(a.developers)}</b> <a href="${esc(a.url)}" target="_blank" rel="noopener">${esc(a.title)}</a> <span class="meta">${esc(a.events)}</span></li>`)}`;
     $("dg24").onclick = () => { hours = 24; digest(el); };
     $("dg168").onclick = () => { hours = 168; digest(el); };

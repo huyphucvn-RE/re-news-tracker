@@ -41,6 +41,8 @@ USD_VND = 25000  # rough conversion for comparing USD and VND deal sizes; shown 
 def money_bn(sentence):
     """First amount in the sentence, in billion VND (tỷ đồng). Returns (value, text)."""
     for m in _MONEY_RE.finditer(sentence):
+        if re.match(r"\s*(?:won|yên|yen|baht|nhân dân tệ|NDT|SGD|đô la Singapore|euro|EUR|JPY|KRW)\b", sentence[m.end():], re.I):
+            continue  # another currency
         v, unit, cur = _num(m.group(1)), m.group(2).lower(), (m.group(3) or "").lower()
         after = sentence[m.end():m.end() + 4]
         if after.startswith(("/m", "/ m", "/c", "/l")):  # a price per m2 or per unit, not a total
@@ -49,9 +51,9 @@ def money_bn(sentence):
         if unit in ("nghìn tỷ", "ngàn tỷ"):
             bn = v * 1000
         elif unit == "tỷ":
-            bn = v * (USD_VND / 1000 if usd else 1)
+            bn = v * (USD_VND if usd else 1)
         else:  # triệu
-            bn = v * (USD_VND / 1000 if usd else 1) / 1000
+            bn = v * (USD_VND if usd else 1) / 1000
         if bn < 1:  # under 1 tỷ: a fee or a unit price, not a project or deal amount
             continue
         return round(bn, 1), m.group(0).strip()
@@ -148,6 +150,10 @@ _PROJECT_TRIGGER = re.compile(r"(?<![\wÀ-ỹ])(dự án|khu đô thị|KĐT|khu
 _PREFIX_KEEP = {"khu đô thị": "KĐT ", "kđt": "KĐT ", "khu dân cư": "KDC ", "chung cư": "Chung cư "}
 
 
+# first word of a description ("Khu đô thị Trung tâm thể thao", "dự án Chung cư ...") or a general term
+NOT_A_NAME = {"Trung", "Chung", "Giao", "Khai", "NOXH", "NƠXH", "QLDA", "Metro", "Valley", "Management Board"}
+
+
 def project_names(text):
     found = []
     for m in _PROJECT_TRIGGER.finditer(text):
@@ -157,7 +163,7 @@ def project_names(text):
             continue
         if re.match(r"(?:Luật|Nghị|Quyết|Thông|Kinh|Bất|Đầu|Quy|Nhà|Khu|Dự|Đường|Trục|Tuyến|Cầu|Cao|Sân|Cảng|Quần|Tổ|Hạ|Công|Xây|Mở|Bến|Nút)\b", name):
             continue
-        if " " not in name and (re.search(r"[À-ỹ]", name) or len(name) < 4):
+        if name in NOT_A_NAME or " " not in name and (re.search(r"[À-ỹ]", name) or len(name) < 4):
             continue  # one Vietnamese word ("Trục", "Đường"): the start of a description, not a project name
         name = re.sub(r"\s+(?:tại|ở|của|do)$", "", name)
         found.append((_PREFIX_KEEP.get(m.group(1).lower(), "") + name, m.start()))
@@ -255,7 +261,7 @@ INFRA_PATTERNS = [
     ("Expressway", re.compile(r"(?:đường\s+)?cao tốc\s+(?:[A-ZĐ][\wÀ-ỹ.]*(?:\s+[A-ZĐ][\wÀ-ỹ.]*)*(?:\s*[-–]\s*[A-ZĐ][\wÀ-ỹ.]*(?:\s+[A-ZĐ][\wÀ-ỹ.]*)*){1,3})|[A-Z][\w-]*(?:\s[A-Z][\w-]*)*\s*[-–]\s*[A-Z][\w-]*(?:\s[A-Z][\w-]*)*\s+[Ee]xpressway", re.U)),
     ("Airport", re.compile(r"(?:sân bay|[Cc]ảng hàng không(?: quốc tế)?)\s+(?:quốc tế\s+)?[A-ZĐ][\wÀ-ỹ]*(?:\s+[A-ZĐ][\wÀ-ỹ]*)*|[A-Z][\w]*(?:\s[A-Z][\w]*)*\s+(?:International\s+)?[Aa]irport", re.U)),
     ("Seaport", re.compile(r"(?:cảng biển|cảng nước sâu|cảng trung chuyển(?: quốc tế)?|cảng)\s+[A-ZĐ][\wÀ-ỹ]*(?:\s*[-–]?\s*[A-ZĐ][\wÀ-ỹ]*)*", re.U)),
-    ("Bridge", re.compile(r"(?<![\wÀ-ỹ])[Cc]ầu\s+(?!vượt\b|đường\b|nối\b|thang\b|cảng\b|hôn\b|thủ\b|thị\b|nguyện\b|cứu\b)[A-ZĐ][\wÀ-ỹ]*(?:\s+[A-ZĐ0-9][\wÀ-ỹ]*){0,3}", re.U)),
+    ("Bridge", re.compile(r"(?<![\wÀ-ỹ])(?<![Yy]êu )(?<!nhu )(?<!toàn )[Cc]ầu\s+(?!vượt\b|đường\b|nối\b|thang\b|cảng\b|hôn\b|thủ\b|thị\b|nguyện\b|cứu\b)[A-ZĐ][\wÀ-ỹ]*(?:\s+[A-ZĐ0-9][\wÀ-ỹ]*){0,3}", re.U)),
     ("National road", re.compile(r"(?:Quốc lộ|QL)\s?\d+[A-Z]?|National Highway\s?\d+[A-Z]?", re.U)),
     ("Interchange / road", re.compile(r"nút giao\s+[A-ZĐ][\wÀ-ỹ]*(?:\s+[A-ZĐ0-9][\wÀ-ỹ]*){0,4}|đường\s+(?:trục|nối|ven sông|ven biển)\s+[A-ZĐ][\wÀ-ỹ]*(?:\s*[-–]?\s*[A-ZĐ][\wÀ-ỹ]*){0,5}", re.U)),
 ]

@@ -3,7 +3,18 @@
 (function () {
   const realFetch = window.fetch.bind(window);
   let DATA = null;
-  const load = async () => DATA || (DATA = await (await realFetch("data.json", { cache: "no-store" })).json());
+  const load = async () => {
+    if (DATA) return DATA;
+    const d = await (await realFetch("data.json", { cache: "no-store" })).json();
+    // prices and trackers leave out what their article already has (see _slim in tracker.py)
+    const by = new Map(d.articles.map((a) => [a.id, a]));
+    for (const k of ["prices", "trackers"]) (d[k] || []).forEach((r) => {
+      const a = by.get(r.article_id) || {};
+      for (const f of ["title", "url", "source", "published", "developers", "official"]) if (r[f] === undefined) r[f] = a[f] === undefined ? "" : a[f];
+      for (const f of k === "prices" ? ["province", "segment", "per", "project", "asset", "market", "issues"] : ["province", "name", "stage", "snippet"]) if (r[f] === undefined) r[f] = "";
+    });
+    return (DATA = DATA || d);
+  };
   const norm = (t) => " " + (t || "").toLowerCase().replace(/đ/g, "d").normalize("NFD").replace(/[̀-ͯ]/g, "").replace(/\s+/g, " ") + " ";
   const has = (csv, k) => ("," + (csv || "") + ",").includes("," + k + ",");
   const stars = () => { try { return JSON.parse(localStorage.getItem("stars") || "{}"); } catch (e) { return {}; } };
@@ -76,6 +87,17 @@
     if (name === "developers") return reply(DATA.developers || { articles: [], watchlist: [], all: [] });
     if (name === "digest") return reply((DATA.digest || {})[u.searchParams.get("hours") || "24"] || {});
     if (name === "popular") return reply((DATA.popular || {})[u.searchParams.get("days") || "7"] || { articles: [], papers: [] });
+    if (name === "rates") return reply({ rates: DATA.rates || [] });
+    if (name === "land") return reply(DATA.land || { provinces: [], items: [] });
+    if (name === "comp") {
+      let rv = {};
+      try { rv = JSON.parse(localStorage.getItem("compReviews") || "{}"); } catch (e) {}
+      if (!opts || !opts.body) return reply({ reviews: rv });
+      const b = JSON.parse(opts.body);
+      if (b.data) rv[b.k] = b.data; else delete rv[b.k];
+      try { localStorage.setItem("compReviews", JSON.stringify(rv)); } catch (e) { return reply({ error: "This device's storage is full." }); }
+      return reply({ ok: true });
+    }
     if (name === "trackers") return reply({ facts: DATA.trackers || [] });
     if (name === "note") {
       const b = JSON.parse(opts.body), nt = notes();
